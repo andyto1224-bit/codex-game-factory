@@ -2,9 +2,9 @@
 
 **ROSGames 官方网站：[https://www.rosgames.com/](https://www.rosgames.com/)**
 
-代码仓库：[andyto1224-bit/codex-game-factory](https://github.com/andyto1224-bit/codex-game-factory) · 问题反馈：[GitHub Issues](https://github.com/andyto1224-bit/codex-game-factory/issues) · 基线版本：[`v1.0.0`](https://github.com/andyto1224-bit/codex-game-factory/tree/v1.0.0)
+代码仓库：[andyto1224-bit/codex-game-factory](https://github.com/andyto1224-bit/codex-game-factory) · 问题反馈：[GitHub Issues](https://github.com/andyto1224-bit/codex-game-factory/issues) · 当前封板版本：`v1.1.0`（初始基线：[`v1.0.0`](https://github.com/andyto1224-bit/codex-game-factory/tree/v1.0.0)）
 
-面向 H5 小游戏的 pnpm Monorepo 工厂母体：共享 TypeScript 内核、PixiJS v8 薄壳、四阶段人审协议及跨平台 Node ESM 工具链。
+面向 PC 网页游戏门户（ROSGames / CloudArcade，16:9 横屏优先并兼容移动端）的 pnpm Monorepo 工厂母体：共享 TypeScript 内核、PixiJS v8 薄壳、四阶段人审协议及跨平台 Node ESM 工具链。
 
 这是用于创建、开发和验收游戏的工程母体。仓库内提供一个可运行的点击收集示例；官网链接指向 ROSGames 主站。公开代码仓库、npm 发布和网站托管是不同事项：根 `package.json` 的 `private: true` 用于防止误发 npm 包，不限制 GitHub 公开访问；设置官网不会自动把游戏发布到 ROSGames 或 GitHub Pages。
 
@@ -14,11 +14,12 @@
 | --- | --- | --- |
 | 工厂协议与人审门禁 | [AGENTS.md](AGENTS.md) | 四阶段、两个人审门禁、六条红线 |
 | 模块职责与共享内核 API | [架构说明](docs/ARCHITECTURE.md) | 状态/渲染/UI 分层、生命周期、接口返回值 |
+| ROSGames / CloudArcade 对接 | [门户对接指南](docs/PORTAL_SDK.md) | 16:9 横屏打包上传、`ca_api` 与 `iframe` 消息桥代码 |
 | 自动化命令与排错 | [工具手册](docs/TOOLING.md) | 参数、输入输出、预算、错误处理 |
 | 贡献与版本维护 | [CONTRIBUTING.md](CONTRIBUTING.md) | 本地验证、注释规范、标签与发布边界 |
 | 初始验收证据 | [VALIDATION.md](VALIDATION.md) | v1.0.0 母体的实际运行记录 |
 
-已实现：`@factory/game-core` 六个公共模块、`pixi-ts` 模板、五屏示例、Vitest/Playwright、建项/资产/审计/本地静态打包脚本。其他三条引擎路线目前只有决策规范；真实广告 SDK、远端上传、账号后端和生产运营由具体游戏接入。当前仓库尚未指定开源许可证；使用许可由维护者另行明确。
+已实现：`@factory/game-core` 七个公共模块（事件、音频 SFX/BGM、存储、对象池、确定性 RNG、键鼠输入、门户/模拟平台适配器）、`pixi-ts` 16:9 横屏薄壳模板（内置 `VfxManager` 通用 GPU 手感底座 + `PixelFxBridge` 双路画风特效适配）、六屏完整闭环示例（含 `Loading` 真实进度预加载与商业化 `Start` 开始首页）、Vitest/Playwright、建项/资产/审计/本地静态打包脚本及 CloudArcade 对接指南。其他三条引擎路线目前只有决策规范；真实第三方广告网络结算、远端自动上传和账号后端由具体游戏或门户插件接入。当前仓库尚未指定开源许可证；使用许可由维护者另行明确。
 
 ## 环境与安装
 
@@ -50,13 +51,13 @@ pnpm run build
 先读根 `AGENTS.md`，每次游戏会话执行一个阶段，尊重两个人审门禁。可在建项前将批准的设计放入 `apps/<slug>/_artifacts/`，脚手架会原样保留。除该工件目录之外有任何文件的现有项目均拒绝覆盖。
 
 ```text
-node scripts/init-project.mjs --name star-demo --template pixi-ts --skills puzzle
+node scripts/init-project.mjs --name star-demo --template pixi-ts --skills arcade-action,roguelike
 pnpm install
 node scripts/gen-placeholder-assets.mjs --app star-demo
 pnpm --filter @factory/star-demo run dev
 ```
 
-`--skills puzzle,roguelike` 可组合，仅选择适用类型。所有命令从仓库根运行。`pixi-matter` / `phaser4-ts` / `threejs-ts` 在路由矩阵中有选择依据，但母体仅交付已实现的 `pixi-ts`，脚手架会拒绝不存在的模板。
+`--skills` 支持 `arcade-action`、`roguelike`、`io-arena`、`tower-defense`、`physics-puzzle`、`puzzle`、`procedural-level-design`、`pixel-art-assets` 自由组合，仅选择适用类型。默认采用商业 Web 游戏标准 **「100% 视口全出血背景 + `1280×720` 安全区等比缩放」** 适配 PC 门户与全屏并兼容移动端。所有命令从仓库根运行。`pixi-matter` / `phaser4-ts` / `threejs-ts` 在路由矩阵中有选择依据，但母体仅交付已实现的 `pixi-ts`，脚手架会拒绝不存在的模板。
 
 ### 四阶段与交付物
 
@@ -69,7 +70,7 @@ pnpm --filter @factory/star-demo run dev
 
 工件保存在 `apps/<slug>/_artifacts/`；进度写入 `STATUS.md`。每次游戏会话只执行一个阶段；门禁的人工批准必须真实记录。具体执行步骤以根协议和对应 `pipeline/` 手册为准。
 
-模板示例为确定性的点击收集器，用来验证五屏、输入、音频和生命周期；不等于完整 puzzle/roguelike。正式项目的随机玩法须按规范补充 1000 局完整 Monte Carlo。示例动作状态采用确定性边界断言，内核另验证 1000 seeds 的 RNG 重放。
+模板示例为确定性的点击收集器，用来验证六屏闭环（Loading 真实进度预加载 → Start 开始首页 → HUD → Pause / Revive → GameOver）、输入、音频和生命周期；不等于完整 puzzle/roguelike。正式项目的随机玩法须按规范补充 1000 局完整 Monte Carlo。示例动作状态采用确定性边界断言，内核另验证 1000 seeds 的 RNG 重放。
 
 ## 资产契约
 
@@ -79,13 +80,13 @@ pnpm --filter @factory/star-demo run dev
 {
   "version": 1,
   "assets": [
-    { "id": "orb", "path": "assets/orb.svg", "width": 160, "height": 160,
-      "anchor": [0.5, 0.5], "color": "#ffcc4d", "label": "TAP" }
+    { "id": "orb", "path": "assets/orb.webp", "width": 180, "height": 180,
+      "anchor": [0.5, 0.5], "scaleMode": "linear", "textureScale": 2, "color": "#ffcc4d", "label": "CLICK" }
   ]
 }
 ```
 
-占位脚本只生成缺失的 SVG（尺寸 1–4096），不会覆盖已有正式资源。改尺寸后需要先由开发者移走对应旧占位图再生成。正式美术覆盖 `public/assets/` 的同路径文件，保持格式、尺寸、锚点和透明边界，重新构建即生效，无需修改源代码。新增资源须登记清单，已有资源替换无需编辑清单。脚本拒绝路径越界、重复 ID/路径及非法 SVG 颜色。
+统一执行 **透明 WebP 优先标准**：位图资产默认登记为 `.webp`（精灵/道具/角色强制采用带 Alpha 透明通道的 `.webp`，全出血底图标记 `"bleed": true` 采用 `2560×1440` `.webp`，仅纯几何 UI 小图标用 `.svg`；工具链向下兼容 `.svg`/`.png`）。清单 `width` / `height` 定义在 `1280×720` 安全区内的**逻辑显示尺寸**（单张缩放后总像素严守 WebGL `≤4096px` 上限）。占位脚本纯 Node 零依赖自动生成带真实 Alpha 透明边界的 `.webp` 占位图，永不覆盖已有正式资源。正式美术推荐按逻辑尺寸的 **`@2x` 高清像素透明 WebP** 直接覆盖 `public/assets/` 同路径文件，由 `ManifestLoader` 自动锁定逻辑宽高并开启 Mipmap（像素风可配 `"scaleMode": "nearest"`），保证包体极小、`1280×720` 小窗不闪烁、`1080p/2K` 全屏不发虚且零代码修改生效。
 
 ## 浏览器验收
 
@@ -96,19 +97,19 @@ pnpm --filter @factory/template-pixi-ts run build
 pnpm --filter @factory/template-pixi-ts run test:production
 ```
 
-项目可用 `pnpm --filter @factory/<slug> run test:e2e` 和构建后的 `run test:production`。桌面与移动 Chromium 测试真实画布输入、五屏流程、复活、重开和 resize，关键帧写入项目 `_artifacts/_screenshots/`。生产检查用纯 Node 静态服务器在 `/factory-check/` 子路径验证实际 dist、真实输入、资源无 404 及调试接口不存在。TestBridge 仅在 dev/test 中可用，生产静态审计要求其字符串完全剔除。初次安装浏览器需要网络。
+项目可用 `pnpm --filter @factory/<slug> run test:e2e` 和构建后的 `run test:production`。桌面与移动 Chromium 测试真实画布输入、六屏流程（Loading → Start → HUD → Pause → Revive → GameOver）、复活、重开和多比例 resize，关键帧写入项目 `_artifacts/_screenshots/`。生产检查用纯 Node 静态服务器在 `/factory-check/` 子路径验证实际 dist、真实输入、资源无 404 及调试接口不存在。TestBridge 仅在 dev/test 中可用，生产静态审计要求其字符串完全剔除。初次安装浏览器需要网络。
 
 ## 审计与静态产物
 
 ```text
 pnpm --filter @factory/star-demo run build
 node scripts/audit-perf.mjs --app star-demo
-node scripts/deploy-static.mjs --app star-demo --platform web
+node scripts/deploy-static.mjs --app star-demo --platform rosgames
 ```
 
 审计支持 `--max-js-bytes 1572864 --max-total-bytes 10485760`；默认分别 1.5 MiB 原始 JS 总量和 10 MiB 全部产物。失败退出码非零。扫描源码、state 的本地传递依赖、HTML/CSS/public 与 dist，检测引擎/DOM、显式 any、忽略类型指令、绝对资源路径、Vite base 和生产调试残留。它是保守的静态防线，不能替代 code review，也不保证识别任意字符串拼接/外部包间接副作用。
 
-`--platform mock|web|gd|gm|poki` 注入 `VITE_PLATFORM`，清理并构建本项目 dist，写入 `release.json` 后再审计。所有目标当前都使用 MockPlatformAdapter，不含真实 SDK、广告或外部上传。上线 gd/gm/poki 前需实现对应适配器并完成平台验收。环境变量不含密钥，Vite 的 `VITE_*` 会进入公开 bundle。
+`--platform rosgames|cloudarcade|mock|web|gd|gm|poki` 注入 `VITE_PLATFORM`，清理并构建本项目 dist，写入 `release.json` 后再审计。`rosgames`/`cloudarcade` 目标使用 `PortalPlatformAdapter`（支持 CloudArcade `ca_api` 与门户 `postMessage` 双通道，本地独立运行自动回退模拟，详见 [PORTAL_SDK.md](docs/PORTAL_SDK.md)）；上线 gd/gm/poki 前需实现对应第三方适配器并完成平台验收。环境变量不含密钥，Vite 的 `VITE_*` 会进入公开 bundle。
 
 模板可用 `--project templates/pixi-ts` 代替 `--app` 运行占位生成/审计。生产资源全部相对路径，支持子目录和 iframe 静态托管；还需真机补充后台恢复、帧率/内存和真实平台测试。
 
@@ -118,7 +119,7 @@ node scripts/deploy-static.mjs --app star-demo --platform web
 pnpm run review
 ```
 
-生成根 `review.txt`：包含根 AGENTS、4 份 pipeline、8 份 skills 和排除依赖/产物的核心目录树。`VALIDATION.md` 记录本次母体真实验收结果。
+生成根 `review.txt`：包含根 AGENTS、4 份 pipeline、14 份 skills（共 19 份协议文档）和排除依赖/产物的核心目录树。`VALIDATION.md` 记录母体真实验收结果。
 
 `review.txt` 是可重新生成的本地审核包，已加入 `.gitignore`。依赖、构建产物和浏览器截图也不纳入 Git；公开仓库保留源代码、锁文件、协议和验收记录。`v1.0.0` 标签固定首次封板提交，后续说明和注释完善通过 `main` 上的新提交交付。
 

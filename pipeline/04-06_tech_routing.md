@@ -12,7 +12,7 @@
 执行：
 1. Step 04 按需求而非偏好选引擎，记录排除其他路线的理由与资源预算。
 2. Step 05 写 `apps/<slug>/_artifacts/03_TECH_ARCH.md`；Stage 1 可已在该目录存放工件，脚手架允许仅有 `_artifacts` 的目录。
-3. Step 06 在根目录执行 `node scripts/init-project.mjs --name <slug> --template pixi-ts --skills puzzle,roguelike`。只选择实际适用的 skills。运行 `pnpm install`、`pnpm --filter @factory/<slug> run typecheck`；生成局部 AGENTS 指向根 skills，绝不复制内核。
+3. Step 06 在根目录执行 `node scripts/init-project.mjs --name <slug> --template pixi-ts --skills arcade-action,roguelike`（可选：`arcade-action`、`roguelike`、`io-arena`、`tower-defense`、`physics-puzzle`、`puzzle`、`procedural-level-design`、`pixel-art-assets`，仅选择实际适用的品类/专长）。运行 `pnpm install`、`pnpm --filter @factory/<slug> run typecheck`；生成局部 AGENTS 指向根 skills，绝不复制内核。
 
 输出模板：
 ```md
@@ -21,7 +21,7 @@
 state（纯逻辑）/ scene（表现）/ UI（DOM）边界：
 事件、输入队列、时钟和 RNG seed：
 PlatformAdapter（广告/埋点/i18n）/ Storage 版本：
-资产 manifest / 锚点 / 背景和安全区：
+资产 manifest / 锚点 / 100% 视口全出血背景与 1280×720 安全区等比缩放：
 TestBridge 只读快照与控制接口：
 性能预算（JS 原始字节、总资源字节、对象池、目标帧率）：
 测试矩阵 / 安装和启动命令 / 风险：

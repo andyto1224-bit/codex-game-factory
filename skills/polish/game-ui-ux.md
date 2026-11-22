@@ -1,12 +1,12 @@
 # 明亮休闲游戏 UI / UX
 
-- DOM `#ui-root` 叠在 Canvas `#game-canvas` 上；根节点 `pointer-events: none`，按钮/面板局部 `pointer-events: auto`，空白区域让输入穿透到画布。
+- 商业标准视口架构（**100% 视口全出血背景 + `1280×720` 安全区等比缩放**）：`#game-shell` 与 `#game-canvas` 铺满 `100dvw × 100dvh`，背景图（推荐 `2560×1440` 无边框全出血底图，清单标记 `"bleed": true`）按 `cover` 铺满全视口，不将重要目标放在边缘裁切区；严禁把外层容器锁死为带留白的固定小框。
+- DOM `#ui-root` 叠在 Canvas `#game-canvas` 上，固定为 `1280×720` 逻辑尺寸并通过 `--stage-x / --stage-y / --stage-scale`（`transform-origin: 0 0`）与 Canvas `world` 安全区像素级重合等比缩放，避免 21:9 超宽屏下左右 HUD 扯散到屏幕边缘；根节点 `pointer-events: none`，按钮/面板局部 `pointer-events: auto`，需要全视口半透明遮罩的弹窗可用 `box-shadow: 0 0 0 100vmax` 外扩覆盖全出血区。
 - 明亮 tokens 基线：背景 `#edf7ff`、面板 `#ffffff`、主色 `#4285f4`、强调 `#ffcc4d`、正文 `#203552`、次级 `#60748b`、圆角 20px；通过 CSS 变量管理，正文对比度需可读。
-- 3D 按钮用底部 5px 阴影，按下位移并缩短阴影；触控目标至少 44px，键盘焦点清晰，GSAP 动画尊重 `prefers-reduced-motion`。
-- 数字统一 `font-variant-numeric: tabular-nums`。顶栏 HUD 最多三组信息，避免密集图标；svg 图标集中封装并有 accessible label。
-- 标准五屏状态机：Start → HUD → Pause / Revive → GameOver，可重开；暂停恢复保留上一局，Revive 只有成功回调才恢复；屏幕切换同步焦点和 ARIA 状态。
-- 前 5 秒无字 FTUE：手势/光圈/目标呼吸动画 → 用户完成一次动作 → 即时正反馈 → 引导永久退出本局。禁止靠大段说明或文字遮挡第一步。
-- 背景 cover 延展，不将重要目标放在裁切区；安全区内布局包含 `env(safe-area-inset-top/bottom/left/right)`，常用按钮避开浏览器手势区域。
-- 正式资产替换只覆盖 manifest 指定相同路径的文件。锚点、尺寸、透明 padding 保持一致；不要从文件名推断玩法。
+- 3D 按钮用底部 5px 阴影，具备清晰的 PC 鼠标 `:hover` 高亮反馈，按下位移并缩短阴影；触控目标至少 44px，键盘焦点清晰，提供标准 PC 快捷键（如 `Space`/`Enter` 确认、`Esc`/`P` 暂停、`R` 重开、`M` 静音、`F` 全屏），GSAP 动画尊重 `prefers-reduced-motion`。
+- 数字统一 `font-variant-numeric: tabular-nums`。顶栏 HUD 最多三组信息（如核心分数 + 右上静音/全屏/暂停工具组），避免密集图标；svg 图标集中封装并有 accessible label。
+- 标准六屏闭环：`Loading（首屏 0ms 挂载真实资源预加载进度条 0%→100% + 失败重试按钮，杜绝白屏）` → `Start（商业开始首页：含主视觉标题、最高纪录/目标展示、右上静音/全屏工具组与醒目 3D 开始主按钮，点击同步解锁 WebAudio）` → `HUD` → `Pause` / `Revive` → `GameOver`，可重开；暂停恢复保留上一局，Revive 只有成功回调才恢复；屏幕切换同步焦点和 ARIA 状态。
+- 前 5 秒无字/极简视觉 FTUE：光圈/键帽/鼠标提示动画 → 用户完成一次动作 → 即时正反馈 → 引导永久退出本局。禁止靠大段说明遮挡第一步，兼顾 PC 键鼠与触屏直觉。
+- **透明 WebP 优先资产契约**：所有游戏位图资产默认一律采用 **`.webp`**（精灵/角色/棋子/道具强制使用带 Alpha 透明通道的 `.webp` 并保留干净透明边界，全出血底图标记 `"bleed": true` 使用 `2560×1440` `.webp`，仅纯几何 UI 小图标用内联 `.svg`，避免堆砌大体积 `.png`）。清单 `width`/`height` 定义 `1280×720` 安全区内的逻辑显示尺寸，加载时由 `ManifestLoader` 强制锁定逻辑宽高并默认开启 Mipmap（像素风配 `"scaleMode": "nearest"`）；正式 `.webp` 推荐按 `@2x`（逻辑尺寸 2 倍像素）出图，同名覆盖后零代码修改生效，确保 `1280×720` 小窗无闪烁锯齿、`1920×1080` / `2560×1440` 全屏锐利零失真；GSAP 缩放动效需基于 `baseScale` 倍率计算。
 
 验收：320px 窄屏、横屏、200% 字体、键盘操作、减弱动画、无障碍命名；五屏没有 HUD 重叠、裁切或输入穿透误触。

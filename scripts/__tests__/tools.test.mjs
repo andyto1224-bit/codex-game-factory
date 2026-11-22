@@ -27,10 +27,15 @@ test('scaffold preserves approved artifacts, changes package name and skips cach
   const { name, directory } = await fixture();
   await mkdir(path.join(directory, '_artifacts'));
   await writeFile(path.join(directory, '_artifacts', '01_GDD.md'), '# approved');
-  await initProject({ name, skills: 'puzzle,roguelike' });
+  await initProject({ name, skills: 'puzzle,roguelike,arcade-action,io-arena,tower-defense,physics-puzzle,procedural-level-design,pixel-art-assets' });
   assert.equal(JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8')).name, `@factory/${name}`);
   assert.equal(await readFile(path.join(directory, '_artifacts', '01_GDD.md'), 'utf8'), '# approved');
-  assert.match(await readFile(path.join(directory, 'AGENTS.md'), 'utf8'), /\.\.\/\.\.\/skills\/genres\/puzzle\.md/);
+  const localAgents = await readFile(path.join(directory, 'AGENTS.md'), 'utf8');
+  assert.match(localAgents, /\.\.\/\.\.\/skills\/genres\/puzzle\.md/);
+  assert.match(localAgents, /\.\.\/\.\.\/skills\/genres\/arcade-action\.md/);
+  assert.match(localAgents, /\.\.\/\.\.\/skills\/genres\/tower-defense\.md/);
+  assert.match(localAgents, /\.\.\/\.\.\/skills\/genres\/procedural-level-design\.md/);
+  assert.match(localAgents, /\.\.\/\.\.\/skills\/genres\/pixel-art-assets\.md/);
   assert.equal(await exists(path.join(directory, 'node_modules')), false);
   assert.equal(await exists(path.join(directory, 'dist')), false);
   await assert.rejects(initProject({ name }), /refusing to overwrite/);
@@ -45,31 +50,55 @@ test('scaffold creates artifacts even if the destination was an empty directory'
   assert.equal(await exists(path.join(directory, '_artifacts')), true);
 });
 
-test('asset generator honors dimensions, escapes XML, preserves replacements and rejects traversal', async () => {
+test('asset generator defaults to transparent WebP, supports SVG/PNG, escapes XML, preserves replacements and rejects traversal', async () => {
   const { name, directory } = await fixture();
-  const asset = { id: 'orb', path: 'assets/orb.svg', width: 80, height: 120, anchor: [0.5, 0.5], label: '<safe & sound>' };
+  const webpSprite = { id: 'orb', path: 'assets/orb.webp', width: 90, height: 90, anchor: [0.5, 0.5], textureScale: 2, color: '#ffcc4d' };
+  const webpBg = { id: 'background', path: 'assets/bg.webp', width: 1280, height: 720, anchor: [0.5, 0.5], bleed: true, color: '#d9efff' };
+  const svgAsset = { id: 'icon', path: 'assets/icon.svg', width: 80, height: 120, anchor: [0.5, 0.5], label: '<safe & sound>' };
+  const pngAsset = { id: 'hero', path: 'assets/hero.png', width: 64, height: 96, anchor: [0.5, 0.5], scaleMode: 'linear', textureScale: 2, color: '#4285f4' };
   const save = (assets) => writeFile(path.join(directory, 'assets.manifest.json'), JSON.stringify({ version: 1, assets }));
-  await save([asset]);
-  assert.equal(await generateAssets({ app: name }), 1);
-  const svgFile = path.join(directory, 'public', 'assets', 'orb.svg');
+  await save([webpSprite, webpBg, svgAsset, pngAsset]);
+  assert.equal(await generateAssets({ app: name }), 4);
+  const webpFile = path.join(directory, 'public', 'assets', 'orb.webp');
+  const webpBgFile = path.join(directory, 'public', 'assets', 'bg.webp');
+  const svgFile = path.join(directory, 'public', 'assets', 'icon.svg');
+  const pngFile = path.join(directory, 'public', 'assets', 'hero.png');
+  const webp = await readFile(webpFile);
+  assert.equal(webp.subarray(0, 4).toString('ascii'), 'RIFF');
+  assert.equal(webp.subarray(8, 16).toString('ascii'), 'WEBPVP8L');
+  assert.equal(webp[20], 0x2f);
+  const vp8lHeader = webp.readUInt32LE(21);
+  assert.equal((vp8lHeader & 0x3fff) + 1, 180); // 90 * textureScale(2)
+  assert.equal(((vp8lHeader >>> 14) & 0x3fff) + 1, 180);
+  assert.equal((vp8lHeader >>> 28) & 1, 1); // alpha_is_used = 1 (transparent WebP)
+  const bgBytes = await readFile(webpBgFile);
+  assert.equal((bgBytes.readUInt32LE(21) >>> 28) & 1, 0); // full-bleed opaque WebP
   const svg = await readFile(svgFile, 'utf8');
   assert.match(svg, /width="80" height="120"/);
   assert.match(svg, /&lt;safe &amp; sound&gt;/);
+  const png = await readFile(pngFile);
+  assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.equal(png.readUInt32BE(16), 128);
+  assert.equal(png.readUInt32BE(20), 192);
+  await writeFile(webpFile, 'production-webp');
   await writeFile(svgFile, 'production-art');
+  await writeFile(pngFile, 'production-png');
   assert.equal(await generateAssets({ app: name }), 0);
+  assert.equal(await readFile(webpFile, 'utf8'), 'production-webp');
   assert.equal(await readFile(svgFile, 'utf8'), 'production-art');
-  await save([{ ...asset, path: 'assets/../../escape.svg' }]);
+  assert.equal(await readFile(pngFile, 'utf8'), 'production-png');
+  await save([{ ...webpSprite, path: 'assets/../../escape.webp' }]);
   await assert.rejects(generateAssets({ app: name }), /Invalid relative/);
-  await save([{ ...asset, path: 'assets/./orb.svg' }]);
+  await save([{ ...webpSprite, path: 'assets/./orb.webp' }]);
   await assert.rejects(generateAssets({ app: name }), /Invalid relative/);
-  await save([asset, { ...asset, id: 'other' }]);
+  await save([webpSprite, { ...webpSprite, id: 'other' }]);
   await assert.rejects(generateAssets({ app: name }), /Duplicate asset path/);
-  await save([{ ...asset, width: 0 }]);
+  await save([{ ...webpSprite, width: 0 }]);
   await assert.rejects(generateAssets({ app: name }), /dimensions/);
-  assert.deepEqual(await readdir(path.join(directory, 'public', 'assets')), ['orb.svg']);
+  assert.deepEqual((await readdir(path.join(directory, 'public', 'assets'))).sort(), ['bg.webp', 'hero.png', 'icon.svg', 'orb.webp']);
 });
 
-test('audit fails on transitive state violations, absolute paths, debug residue and byte budgets', async () => {
+test('audit fails on transitive state violations, absolute paths, debug residue and byte budgets without false positives on slash text', async () => {
   const { name, directory } = await fixture();
   const state = path.join(directory, 'src', 'gameplay', 'state');
   await mkdir(state, { recursive: true });
@@ -78,9 +107,12 @@ test('audit fails on transitive state violations, absolute paths, debug residue 
   await writeFile(path.join(directory, 'index.html'), '<script src="./src/main.ts"></script>');
   await writeFile(path.join(directory, 'dist', 'index.html'), '<script src="./main.js"></script>');
   await writeFile(path.join(directory, 'dist', 'main.js'), 'console.log("ok")');
-  await writeFile(path.join(state, 'logic.ts'), 'export const score: number = 0;');
+  await writeFile(path.join(state, 'logic.ts'), "export const score: number = 0; export const sep = '/'; export const ratio = '/ 10';");
   const result = await auditProject({ app: name });
   assert.equal(result.violations.length, 0);
+  await writeFile(path.join(directory, 'src', 'net.ts'), "export const run = () => fetch('/api/score');");
+  await assert.rejects(auditProject({ app: name }), /audit failed/);
+  await rm(path.join(directory, 'src', 'net.ts'));
   await writeFile(path.join(state, 'logic.ts'), "export { value } from '../../helper';");
   await writeFile(path.join(directory, 'src', 'helper.ts'), "import { Sprite } from 'pixi.js'; export const value = document.title;");
   await assert.rejects(auditProject({ app: name }), /audit failed/);

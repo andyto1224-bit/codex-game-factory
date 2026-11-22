@@ -13,7 +13,20 @@ export async function verifyStatic(args) {
   const require = createRequire(path.join(project, 'package.json'));
   const loaded = await import(pathToFileURL(require.resolve('@playwright/test')).href);
   const { chromium } = loaded.default ?? loaded;
-  const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+  const mime = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.mjs': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
+    '.svg': 'image/svg+xml; charset=utf-8',
+    '.webp': 'image/webp',
+    '.png': 'image/png',
+    '.woff2': 'font/woff2',
+    '.mp3': 'audio/mpeg',
+    '.ogg': 'audio/ogg',
+    '.webm': 'audio/webm',
+  };
   const prefix = '/factory-check/';
   const server = createServer(async (request, response) => {
     try {
@@ -22,7 +35,7 @@ export async function verifyStatic(args) {
       const relative = decodeURIComponent(url.pathname.slice(prefix.length)) || 'index.html';
       const file = await safePath(dist, relative);
       const content = await readFile(file);
-      response.writeHead(200, { 'Content-Type': `${mime[path.extname(file)] ?? 'application/octet-stream'}; charset=utf-8` });
+      response.writeHead(200, { 'Content-Type': mime[path.extname(file).toLowerCase()] ?? 'application/octet-stream' });
       response.end(content);
     } catch { response.writeHead(404).end(); }
   });
@@ -35,7 +48,7 @@ export async function verifyStatic(args) {
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('No listening port');
     browser = await chromium.launch();
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });

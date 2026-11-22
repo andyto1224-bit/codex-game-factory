@@ -8,6 +8,27 @@ const DEFAULT_TOTAL = 10 * 1024 * 1024;
 const isCode = (file) => /\.[cm]?[jt]sx?$/.test(file);
 const enginePattern = /^(?:pixi(?:\.js)?|@pixi\/|phaser|three(?:\/|$)|matter-js)/i;
 const domGlobals = new Set(['window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'AudioContext', 'HTMLElement', 'HTMLCanvasElement', 'requestAnimationFrame', 'cancelAnimationFrame', 'Image', 'fetch', 'globalThis', 'self']);
+const absoluteAssetPrefix = /^\/(?:assets|images|img|audio|sounds|sfx|bgm|fonts|public|src|static|sprites|textures|data|locales)(?:\/|$)/i;
+const absoluteAssetExtension = /^\/[^\s"'`]+\.(?:svg|png|webp|jpg|jpeg|gif|mp3|ogg|wav|webm|json|css|js|mjs|ts|tsx|woff2?|ttf|atlas|glb|gltf|wasm)(?:[?#].*)?$/i;
+
+function isUrlOrModuleContext(node) {
+  const parent = node.parent;
+  if (!parent) return false;
+  if (ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent)) return parent.moduleSpecifier === node;
+  if (ts.isCallExpression(parent) && parent.arguments[0] === node) {
+    if (parent.expression.kind === ts.SyntaxKind.ImportKeyword) return true;
+    const callee = parent.expression.getText();
+    return /^(?:fetch|require|Assets\.load|audio\.loadSound)$/.test(callee) || /\.(?:load|loadSound)$/.test(callee);
+  }
+  if (ts.isNewExpression(parent) && parent.arguments?.[0] === node && parent.expression.getText() === 'URL') return true;
+  return false;
+}
+
+function isSuspiciousAbsolutePath(text, node) {
+  if (!text.startsWith('/') || text === '/' || /^\/\s/.test(text)) return false;
+  if (absoluteAssetPrefix.test(text) || absoluteAssetExtension.test(text)) return true;
+  return isUrlOrModuleContext(node);
+}
 
 function parse(file, source) {
   const kind = /\.tsx$/.test(file) ? ts.ScriptKind.TSX : /\.jsx$/.test(file) ? ts.ScriptKind.JSX : /\.[cm]?js$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
@@ -37,10 +58,10 @@ export async function auditProject(args) {
     if (/@ts-ignore\b/.test(tree.text)) violations.add(`${path.relative(project, file)} Forbidden @ts-ignore`);
     visit(tree, (node) => {
       if (node.kind === ts.SyntaxKind.AnyKeyword) report(file, tree, node, 'Forbidden TypeScript any');
-      if ((ts.isStringLiteralLike(node) || ts.isNoSubstitutionTemplateLiteral(node)) && node.text.startsWith('/')) {
+      if ((ts.isStringLiteralLike(node) || ts.isNoSubstitutionTemplateLiteral(node)) && isSuspiciousAbsolutePath(node.text, node)) {
         report(file, tree, node, `Absolute URL/module path: ${node.text.slice(0, 100)}`);
       }
-      if (ts.isTemplateExpression(node) && node.head.text.startsWith('/')) report(file, tree, node, 'Absolute templated URL');
+      if (ts.isTemplateExpression(node) && isSuspiciousAbsolutePath(node.head.text, node)) report(file, tree, node, 'Absolute templated URL');
     });
   }
   // 递归检查 state 的本地依赖，避免通过 helper 间接引入 DOM 或渲染引擎。
@@ -54,7 +75,7 @@ export async function auditProject(args) {
     visit(tree, (node) => {
       if (ts.isIdentifier(node) && domGlobals.has(node.text)) report(file, tree, node, `State dependency references DOM/browser API ${node.text}`);
       if (ts.isStringLiteralLike(node) && enginePattern.test(node.text)) report(file, tree, node, `State dependency imports engine ${node.text}`);
-      if (ts.isIdentifier(node) && ['AudioManager', 'StorageManager'].includes(node.text)) report(file, tree, node, `State dependency references browser service ${node.text}`);
+      if (ts.isIdentifier(node) && ['AudioManager', 'StorageManager', 'InputManager', 'PortalPlatformAdapter'].includes(node.text)) report(file, tree, node, `State dependency references browser service ${node.text}`);
       if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) localImports.push(node.moduleSpecifier.text);
       if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) {
         const argument = node.arguments[0];

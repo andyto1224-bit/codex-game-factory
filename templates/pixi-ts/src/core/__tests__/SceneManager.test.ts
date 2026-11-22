@@ -5,7 +5,7 @@ import type { Scene, SceneContext } from '../SceneManager';
 
 function context(): SceneContext {
   return { world: new Container(), background: new Container(), viewport: {
-    width: 360, height: 640, dpr: 1, safe: { x: 0, y: 0, width: 360, height: 640, scale: 1 },
+    width: 1280, height: 720, dpr: 1, safe: { x: 0, y: 0, width: 1280, height: 720, scale: 1 },
   } };
 }
 describe('SceneManager lifecycle', () => {

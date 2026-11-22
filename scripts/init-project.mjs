@@ -11,8 +11,9 @@ export async function initProject({ name, template = 'pixi-ts', skills = '' }) {
   assertSlug(name);
   if (template !== 'pixi-ts') throw new Error('Only the validated pixi-ts template is installed');
   const selected = [...new Set(skills.split(',').map((value) => value.trim()).filter(Boolean))];
+  const allowedSkills = ['puzzle', 'roguelike', 'arcade-action', 'io-arena', 'tower-defense', 'physics-puzzle', 'procedural-level-design', 'pixel-art-assets'];
   for (const skill of selected) {
-    if (!['puzzle', 'roguelike'].includes(skill)) throw new Error(`Unknown genre skill: ${skill}`);
+    if (!allowedSkills.includes(skill)) throw new Error(`Unknown genre skill: ${skill} (allowed: ${allowedSkills.join(', ')})`);
     if (!await exists(path.join(ROOT, 'skills', 'genres', `${skill}.md`))) throw new Error(`Missing genre skill: ${skill}`);
   }
   const target = await appPath(name);
@@ -34,7 +35,7 @@ export async function initProject({ name, template = 'pixi-ts', skills = '' }) {
     manifest.name = `@factory/${name}`;
     await writeFile(path.join(staging, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     await mkdir(path.join(staging, '_artifacts'), { recursive: true });
-    const references = ['../../AGENTS.md', '../../skills/foundation/web-game-arch.md', '../../skills/foundation/monetization-platform.md', '../../skills/foundation/qa-and-perf.md', '../../skills/polish/game-ui-ux.md', '../../skills/polish/game-feel.md', ...selected.map((skill) => `../../skills/genres/${skill}.md`)];
+    const references = ['../../AGENTS.md', '../../skills/foundation/web-game-arch.md', '../../skills/foundation/monetization-platform.md', '../../skills/foundation/qa-and-perf.md', '../../skills/polish/game-design-theory.md', '../../skills/polish/game-ui-ux.md', '../../skills/polish/game-feel.md', ...selected.map((skill) => `../../skills/genres/${skill}.md`)];
     await writeFile(path.join(staging, 'AGENTS.md'), `# ${name} · 局部执行协议\n\n先读取并遵守以下规范（均相对此目录）：\n${references.map((file) => `- [${file}](${file})`).join('\n')}\n\n优先级：本项目 _artifacts/*.md > 根 skills/genres/*.md > 根 skills/foundation/*.md > 根 AGENTS.md。\n每次会话只执行一个阶段，按根协议停在人审门禁；不复制 @factory/game-core。所有命令从仓库根运行，--app ${name}。\n`);
     if (!alreadyExists) await rename(staging, target);
     else {

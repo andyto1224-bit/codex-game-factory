@@ -3,22 +3,44 @@ import type { Ticker } from 'pixi.js';
 import { SceneManager } from './SceneManager';
 import type { Viewport } from './SceneManager';
 
-/** Pixi 薄壳：持有画布、背景与安全区容器，集中管理 resize、Ticker 和后台暂停。 */
+export interface GameAppOptions {
+  /** 设计安全区宽度，PC 门户默认 1280（16:9 横屏）；竖屏项目可传 360。 */
+  designWidth?: number;
+  /** 设计安全区高度，PC 门户默认 720（16:9 横屏）；竖屏项目可传 640。 */
+  designHeight?: number;
+}
+
+/** Pixi 薄壳：默认 1280×720 横屏安全区 + 背景延展层，集中管理 resize、全屏、坐标换算与失焦暂停。 */
 export class GameApp {
   readonly pixi = new Application();
   readonly world = new Container();
   readonly background = new Container();
   readonly scenes: SceneManager;
+  readonly designWidth: number;
+  readonly designHeight: number;
+  private currentViewport: Viewport;
   private initialized = false;
   private destroyed = false;
   private paused = false;
   private hidden = document.hidden;
+  private contextLost = false;
 
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly onHidden: () => void) {
-    this.scenes = new SceneManager({ world: this.world, background: this.background, viewport: this.measure() });
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly onHidden: (reason: 'background' | 'blur' | 'contextlost') => void,
+    options: GameAppOptions = {},
+  ) {
+    this.designWidth = options.designWidth ?? 1280;
+    this.designHeight = options.designHeight ?? 720;
+    this.currentViewport = this.measure();
+    this.syncStageCssVars(this.currentViewport);
+    this.scenes = new SceneManager({ world: this.world, background: this.background, viewport: this.currentViewport });
   }
 
-  /** v8 必须等待异步 init，再进入首个场景；DPR 上限 2 避免移动端过量像素。 */
+  get viewport(): Viewport { return this.currentViewport; }
+  get isFullscreen(): boolean { return Boolean(document.fullscreenElement); }
+
+  /** v8 必须等待异步 init，再进入首个场景；DPR 上限 2 兼顾 PC Retina 屏清晰度与帧率。 */
   async init(): Promise<void> {
     await this.pixi.init({
       canvas: this.canvas, antialias: true, autoDensity: true,
@@ -30,24 +52,64 @@ export class GameApp {
     this.pixi.stage.addChild(this.background, this.world);
     this.pixi.ticker.add(this.tick);
     window.addEventListener('resize', this.resize);
+    window.addEventListener('blur', this.onBlur);
     document.addEventListener('visibilitychange', this.visibility);
+    this.canvas.addEventListener('webglcontextlost', this.onContextLost);
+    this.canvas.addEventListener('webglcontextrestored', this.onContextRestored);
     this.resize();
     this.syncTicker();
+  }
+
+  /** 将浏览器客户端坐标（clientX/clientY）精确转换为安全区设计坐标（如 1280×720）。 */
+  screenToWorld = (clientX: number, clientY: number): { x: number; y: number } => {
+    const rect = (this.canvas.parentElement ?? this.canvas).getBoundingClientRect();
+    const { safe } = this.currentViewport;
+    return {
+      x: (clientX - rect.left - safe.x) / safe.scale,
+      y: (clientY - rect.top - safe.y) / safe.scale,
+    };
+  };
+
+  /** 切换游戏外壳全屏状态；iframe 未授权或浏览器拒绝时安全返回 false。 */
+  async toggleFullscreen(): Promise<boolean> {
+    try {
+      const host = this.canvas.parentElement ?? this.canvas;
+      if (!document.fullscreenElement) {
+        await host.requestFullscreen();
+        return true;
+      }
+      await document.exitFullscreen();
+      return false;
+    } catch {
+      return Boolean(document.fullscreenElement);
+    }
   }
 
   /** 业务主动暂停与页面隐藏共同决定 Ticker，不会在前台自动覆盖用户暂停。 */
   setPaused(paused: boolean): void { this.paused = paused; this.syncTicker(); }
   private readonly tick = (ticker: Ticker): void => { this.scenes.update(Math.min(ticker.deltaMS / 1000, 0.05)); };
+  private readonly onBlur = (): void => { this.onHidden('blur'); };
   private readonly visibility = (): void => {
     this.hidden = document.hidden;
-    if (this.hidden) this.onHidden(); // 进入暂停屏，返回前台后仍由 UI 显式继续。
+    if (this.hidden) this.onHidden('background'); // 进入暂停屏，返回前台后仍由 UI 显式继续。
+    this.syncTicker();
+  };
+  private readonly onContextLost = (event: Event): void => {
+    event.preventDefault();
+    this.contextLost = true;
+    this.onHidden('contextlost');
+    this.syncTicker();
+  };
+  private readonly onContextRestored = (): void => {
+    this.contextLost = false;
+    this.resize();
     this.syncTicker();
   };
   private syncTicker(): void {
     if (!this.initialized || this.destroyed) return;
-    if (this.paused || this.hidden) this.pixi.stop();
+    if (this.paused || this.hidden || this.contextLost) this.pixi.stop();
     else this.pixi.start();
-    this.pixi.render();
+    if (!this.contextLost) this.pixi.render();
   }
   private measure(): Viewport {
     // autoDensity 会写入画布内联尺寸；测量外层 shell，避免旧尺寸反向污染布局。
@@ -58,13 +120,38 @@ export class GameApp {
     const top = inset('top'); const bottom = inset('bottom');
     const usableWidth = Math.max(1, width - left - right);
     const usableHeight = Math.max(1, height - top - bottom);
-    const scale = Math.min(usableWidth / 360, usableHeight / 640);
-    return { width: Math.max(1, width), height: Math.max(1, height), dpr: Math.min(window.devicePixelRatio || 1, 2),
-      safe: { x: left + (usableWidth - 360 * scale) / 2, y: top + (usableHeight - 640 * scale) / 2, width: 360, height: 640, scale } };
+    const scale = Math.min(usableWidth / this.designWidth, usableHeight / this.designHeight);
+    const cssWidth = Math.max(1, width);
+    const cssHeight = Math.max(1, height);
+    const rawDpr = Math.min(window.devicePixelRatio || 1, 2);
+    // 物理渲染长边封顶 2560px（2K）：保证 1280×720 小窗享 2x 超采样，同时防止 2K 全屏叠加高 DPR 飙升至 5K 拖垮核显帧率。
+    const dpr = Math.max(1, Math.min(rawDpr, 2560 / Math.max(cssWidth, cssHeight)));
+    return {
+      width: cssWidth,
+      height: cssHeight,
+      dpr,
+      safe: {
+        x: left + (usableWidth - this.designWidth * scale) / 2,
+        y: top + (usableHeight - this.designHeight * scale) / 2,
+        width: this.designWidth,
+        height: this.designHeight,
+        scale,
+      },
+    };
+  }
+  private syncStageCssVars(viewport: Viewport): void {
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty('--stage-width', `${viewport.safe.width}px`);
+    rootStyle.setProperty('--stage-height', `${viewport.safe.height}px`);
+    rootStyle.setProperty('--stage-x', `${viewport.safe.x.toFixed(2)}px`);
+    rootStyle.setProperty('--stage-y', `${viewport.safe.y.toFixed(2)}px`);
+    rootStyle.setProperty('--stage-scale', viewport.safe.scale.toFixed(4));
   }
   private readonly resize = (): void => {
     if (!this.initialized || this.destroyed) return;
     const viewport = this.measure();
+    this.currentViewport = viewport;
+    this.syncStageCssVars(viewport);
     this.pixi.renderer.resize(viewport.width, viewport.height, viewport.dpr);
     this.world.position.set(viewport.safe.x, viewport.safe.y);
     this.world.scale.set(viewport.safe.scale);
@@ -76,7 +163,10 @@ export class GameApp {
     if (this.destroyed) return;
     this.destroyed = true;
     window.removeEventListener('resize', this.resize);
+    window.removeEventListener('blur', this.onBlur);
     document.removeEventListener('visibilitychange', this.visibility);
+    this.canvas.removeEventListener('webglcontextlost', this.onContextLost);
+    this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
     await this.scenes.destroy();
     if (this.initialized) {
       this.pixi.ticker.remove(this.tick);

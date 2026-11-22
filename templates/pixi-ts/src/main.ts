@@ -1,54 +1,153 @@
-import { AudioManager, MockPlatformAdapter } from '@factory/game-core';
+import { AudioManager, InputManager, PortalPlatformAdapter, StorageManager } from '@factory/game-core';
 import { gsap } from 'gsap';
+import manifest from '../assets.manifest.json';
 import { GameApp } from './core/GameApp';
+import { preloadManifest } from './core/ManifestLoader';
+import type { AssetsManifest } from './core/ManifestLoader';
 import { installTestBridge } from './core/TestBridge';
 import { GameSession } from './gameplay/state/GameSession';
 import { SampleScene } from './gameplay/SampleScene';
 import { icon } from './ui/icons';
+import type { IconName } from './ui/icons';
 import './ui/tokens.css';
 
 const dictionary = {
-  brand: 'FACTORY · PLAY LAB', title: '星光练习场', intro: '一颗星球，一点好心情。',
-  start: '开始游戏', score: '星光', pause: '暂停', paused: '歇一小会', resume: '继续游戏',
+  brand: 'ROSGAMES · PC STAGE', title: '星光练习场', intro: '鼠标点击或按空格收集星光（支持 Esc 暂停 / M 静音 / F 全屏）。',
+  loading: '正在加载资源…', loadFailed: '资源加载失败，请检查网络后重试。', retryLoad: '重试加载',
+  start: '开始游戏', score: '星光', best: '最高纪录', pause: '暂停', paused: '歇一小会', resume: '继续游戏',
+  mute: '静音', unmute: '开启声音', fullscreen: '全屏切换',
   reviveTitle: '再收集一些？', reviveHint: '试玩：模拟激励视频，再获得一次机会。',
   revive: '复活', finish: '结束本局', gameover: '闪耀的一局', retry: '再玩一次', busy: '准备中…',
 };
-// 在组合入口装配平台服务；VITE_PLATFORM 只是目标标记，当前仍是无网络 Mock。
-const platform = new MockPlatformAdapter({ platform: import.meta.env.VITE_PLATFORM ?? 'mock', dictionary });
-const t = (key: keyof typeof dictionary): string => platform.translate(key);
+
 const canvas = document.querySelector<HTMLCanvasElement>('#game-canvas');
 const ui = document.querySelector<HTMLDivElement>('#ui-root');
 if (!canvas || !ui) throw new Error('Missing #game-canvas or #ui-root');
 const root = ui;
 const session = new GameSession();
 const audio = new AudioManager();
+const storage = new StorageManager({ namespace: 'template-pixi-ts', version: 1 });
+const isValidScore = (val: unknown): val is number => typeof val === 'number' && Number.isFinite(val) && val >= 0;
+let bestScore = storage.get('best-score', 0, isValidScore);
+
+// 装配 PC 门户适配器（兼容 CloudArcade ca_api 与外框 postMessage，单机运行自动回退到本地模拟）
+const platform = new PortalPlatformAdapter({
+  platform: import.meta.env.VITE_PLATFORM ?? 'rosgames',
+  dictionary,
+  handlers: {
+    onMuteChange: (muted) => { audio.setMuted(muted); renderMuteButton(); },
+    onPause: () => pause('portal'),
+    onResume: () => resume(),
+  },
+});
+const input = new InputManager({ pointerTarget: canvas });
+const t = (key: keyof typeof dictionary): string => platform.translate(key);
+
 let busy = false;
+let booting = true;
 let disposed = false;
 let removeBridge = (): void => {};
 let pressContext = gsap.context(() => {});
-const app = new GameApp(canvas, () => pause('background'));
+const app = new GameApp(canvas, (reason) => pause(reason));
 const scene = new SampleScene(tap);
 
-function button(action: string, label: string, symbol?: 'play' | 'pause' | 'retry', secondary = false): string {
-  return `<button type="button" class="button${secondary ? ' secondary' : ''}" data-action="${action}"${busy ? ' disabled' : ''}>${symbol ? icon(symbol) : ''}${label}</button>`;
+function button(action: string, label: string, symbol?: IconName, extraClass = ''): string {
+  const cls = `button${extraClass ? ` ${extraClass}` : ''}`;
+  return `<button type="button" class="${cls}" data-action="${action}"${busy ? ' disabled' : ''}>${symbol ? icon(symbol) : ''}${label}</button>`;
 }
-/** 根据纯状态快照呈现五屏，并同步暂停状态；不在渲染函数中结算玩法。 */
+
+function iconButton(action: string, label: string, symbol: IconName): string {
+  return `<button type="button" class="button secondary icon-only" data-action="${action}" aria-label="${label}" title="${label}">${icon(symbol)}</button>`;
+}
+
+function topUtilityButtons(): string {
+  const muteLabel = audio.isMuted ? t('unmute') : t('mute');
+  const muteIcon = audio.isMuted ? 'mute' : 'volume';
+  return `${iconButton('mute', muteLabel, muteIcon)}${iconButton('fullscreen', t('fullscreen'), 'fullscreen')}`;
+}
+
+/** 首屏 0ms 立即挂载真实 Loading 进度条，彻底消除大图/音频解码期间的白屏等待。 */
+function renderLoading(progress: number): void {
+  const clamped = Math.max(0, Math.min(1, progress));
+  const percent = Math.round(clamped * 100);
+  platform.notifyLoadingProgress(clamped);
+  if (root.dataset.screen !== 'loading' || !root.querySelector('[role="progressbar"]')) {
+    root.dataset.screen = 'loading';
+    root.innerHTML = `<section class="screen"><div class="panel"><div class="eyebrow">${t('brand')}</div><h1>${t('title')}</h1><p>${t('loading')}</p><div class="progress-track" role="progressbar" aria-label="${t('loading')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><div class="progress-fill" data-bind="progress-fill" style="width:${percent}%"></div></div><div class="progress-label" data-bind="progress-label">${percent}%</div></div></section>`;
+    return;
+  }
+  const bar = root.querySelector<HTMLElement>('[role="progressbar"]');
+  const fill = root.querySelector<HTMLElement>('[data-bind="progress-fill"]');
+  const label = root.querySelector<HTMLElement>('[data-bind="progress-label"]');
+  bar?.setAttribute('aria-valuenow', String(percent));
+  if (fill) fill.style.width = `${percent}%`;
+  if (label) label.textContent = `${percent}%`;
+}
+
+function renderLoadError(error: unknown): void {
+  root.dataset.screen = 'error';
+  const detail = error instanceof Error ? error.message : String(error);
+  root.innerHTML = `<section class="screen"><div class="panel"><div class="eyebrow">${t('brand')}</div><h1>${t('title')}</h1><p class="error" role="alert"></p>${button('retry-load', t('retryLoad'), 'retry')}</div></section>`;
+  const alert = root.querySelector('[role="alert"]');
+  if (alert) alert.textContent = `${t('loadFailed')}\n${detail}`;
+  root.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+}
+
+function renderMuteButton(): void {
+  const muteBtn = root.querySelector<HTMLButtonElement>('button[data-action="mute"]');
+  if (!muteBtn) return;
+  const label = audio.isMuted ? t('unmute') : t('mute');
+  muteBtn.setAttribute('aria-label', label);
+  muteBtn.setAttribute('title', label);
+  muteBtn.innerHTML = icon(audio.isMuted ? 'mute' : 'volume');
+}
+
+function syncBestAndSubmit(score: number): void {
+  if (score > bestScore) {
+    bestScore = score;
+    storage.set('best-score', bestScore);
+  }
+  void platform.submitScore(score);
+}
+
+/** 根据纯状态快照呈现五屏，同屏 HUD 仅局部更新数据节点，避免高频重建 DOM。 */
 function render(): void {
   const state = session.snapshot();
   const changed = root.dataset.screen !== state.screen;
+  if (state.screen === 'hud') platform.gameplayStart();
+  else platform.gameplayStop();
+
+  if (!changed && state.screen === 'hud') {
+    const scoreNode = root.querySelector<HTMLElement>('[data-bind="score"]');
+    if (scoreNode) scoreNode.textContent = String(state.score);
+    if (state.score > 0) root.querySelector('.ftue')?.remove();
+    else if (!root.querySelector('.ftue')) {
+      const ftue = document.createElement('div');
+      ftue.className = 'ftue';
+      ftue.setAttribute('aria-hidden', 'true');
+      root.appendChild(ftue);
+    }
+    return;
+  }
   root.dataset.screen = state.screen;
   pressContext.revert();
   const panel = (title: string, body: string): string => `<section class="screen"><div class="panel"><div class="eyebrow">${t('brand')}</div><h1>${title}</h1>${body}</div></section>`;
-  if (state.screen === 'start') root.innerHTML = panel(t('title'), `<p>${t('intro')}</p>${button('start', t('start'), 'play')}`);
-  if (state.screen === 'hud') root.innerHTML = `<div class="hud"><div class="metric">${t('score')} <span class="number" aria-live="polite">${state.score}</span></div>${button('pause', t('pause'), 'pause')}</div>${state.score === 0 ? '<div class="ftue" aria-hidden="true"></div>' : ''}`;
+  if (state.screen === 'start') {
+    root.innerHTML = `<div class="start-shell"><div class="hud hud-end"><div class="hud-tools">${topUtilityButtons()}</div></div><div class="panel"><div class="eyebrow">${t('brand')}</div><h1>${t('title')}</h1><p>${t('intro')}</p><div class="record-pill">${t('best')} <span class="number">${bestScore}</span></div><div>${button('start', t('start'), 'play', 'cta')}</div></div></div>`;
+  }
+  if (state.screen === 'hud') {
+    root.innerHTML = `<div class="hud"><div class="metric">${t('score')} <span class="number" data-bind="score" aria-live="polite">${state.score}</span></div><div class="hud-tools">${topUtilityButtons()}${button('pause', t('pause'), 'pause')}</div></div>${state.score === 0 ? '<div class="ftue" aria-hidden="true"></div>' : ''}`;
+  }
   if (state.screen === 'pause') root.innerHTML = panel(t('paused'), button('resume', t('resume'), 'play'));
-  if (state.screen === 'revive') root.innerHTML = panel(t('reviveTitle'), `<p>${t('reviveHint')}</p><div class="actions">${button('revive', busy ? t('busy') : t('revive'), 'play')}${button('finish', t('finish'), undefined, true)}</div>`);
-  if (state.screen === 'gameover') root.innerHTML = panel(t('gameover'), `<p>${t('score')} <span class="number">${state.score}</span></p>${button('start', t('retry'), 'retry')}`);
+  if (state.screen === 'revive') root.innerHTML = panel(t('reviveTitle'), `<p>${t('reviveHint')}</p><div class="actions">${button('revive', busy ? t('busy') : t('revive'), 'play')}${button('finish', t('finish'), undefined, 'secondary')}</div>`);
+  if (state.screen === 'gameover') root.innerHTML = panel(t('gameover'), `<p>${t('score')} <span class="number">${state.score}</span></p><p class="best">${t('best')} ${bestScore}</p>${button('start', t('retry'), 'retry', 'cta')}`);
   app.setPaused(state.screen !== 'hud');
-  if (changed && state.screen !== 'hud') root.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+  if (changed && state.screen !== 'hud') root.querySelector<HTMLButtonElement>('button[data-action="start"], button[data-action="resume"], button[data-action="revive"]')?.focus({ preventScroll: true });
 }
+
 function start(seed = 1): void {
-  if (disposed || busy) return;
+  if (disposed || busy || booting) return;
+  void audio.unlock();
   session.start(seed);
   platform.track('game_start', { seed });
   render();
@@ -65,14 +164,22 @@ function resume(): void {
   session.resume();
   platform.track('game_resume');
   render();
+  canvas?.focus({ preventScroll: true });
+}
+function toggleMute(): void {
+  audio.setMuted(!audio.isMuted);
+  renderMuteButton();
 }
 function tap(): void {
   if (!session.tap()) return;
   const state = session.snapshot();
-  scene.pulse();
+  scene.pulse(state.score);
   audio.playTone({ frequency: 440 * 2 ** (Math.min(state.score, 12) / 12) });
   if (state.screen === 'revive') platform.track('revive_offer', { score: state.score });
-  if (state.screen === 'gameover') platform.track('game_over', { score: state.score });
+  if (state.screen === 'gameover') {
+    syncBestAndSubmit(state.score);
+    platform.track('game_over', { score: state.score });
+  }
   render();
 }
 /** 广告等待期间锁按钮，按结果复活；销毁后到达的异步结果不再更新界面。 */
@@ -86,22 +193,34 @@ async function revive(): Promise<void> {
   busy = false;
   session.revive(rewarded);
   platform.track('revive_result', { rewarded });
-  if (!rewarded) platform.track('game_over', { score: session.snapshot().score });
+  if (!rewarded) {
+    const finalScore = session.snapshot().score;
+    syncBestAndSubmit(finalScore);
+    platform.track('game_over', { score: finalScore });
+  }
   render();
+  if (rewarded) canvas?.focus({ preventScroll: true });
 }
+
 const click = (event: MouseEvent): void => {
   const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[data-action]') : null;
   if (!target || target.disabled) return;
   switch (target.dataset.action) {
+    case 'retry-load': void boot(); break;
     case 'start': start(); break;
     case 'pause': pause(); break;
     case 'resume': resume(); break;
+    case 'mute': toggleMute(); break;
+    case 'fullscreen': void app.toggleFullscreen(); break;
     case 'revive': void revive(); break;
-    case 'finish':
+    case 'finish': {
       session.revive(false);
-      platform.track('game_over', { score: session.snapshot().score });
+      const finalScore = session.snapshot().score;
+      syncBestAndSubmit(finalScore);
+      platform.track('game_over', { score: finalScore });
       render();
       break;
+    }
   }
 };
 const press = (event: PointerEvent): void => {
@@ -109,28 +228,50 @@ const press = (event: PointerEvent): void => {
   if (!target || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   pressContext.add(() => { gsap.to(target, { scale: event.type === 'pointerdown' ? 0.94 : 1, duration: 0.1, overwrite: true }); });
 };
-const key = (event: KeyboardEvent): void => {
-  if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); tap(); }
+/** PC 桌面全局物理键位快捷键：免疫中文输入法，且避免与聚焦按钮的原生回车/空格重复触发。 */
+const onGlobalKeyDown = (event: KeyboardEvent): void => {
+  if (disposed || busy || booting || event.repeat) return;
+  const onFocusedButton = event.target instanceof HTMLButtonElement;
+  const { code } = event;
+  const screen = session.snapshot().screen;
+  if (code === 'KeyM') { toggleMute(); return; }
+  if (code === 'KeyF') { void app.toggleFullscreen(); return; }
+  if (screen === 'hud') {
+    if (code === 'Escape' || code === 'KeyP') { event.preventDefault(); pause('keyboard'); return; }
+    if (!onFocusedButton && (code === 'Space' || code === 'Enter' || code === 'NumpadEnter')) { event.preventDefault(); tap(); }
+  } else if (screen === 'pause') {
+    if (code === 'Escape' || code === 'KeyP' || (!onFocusedButton && (code === 'Space' || code === 'Enter' || code === 'NumpadEnter'))) {
+      event.preventDefault();
+      resume();
+    }
+  } else if (screen === 'start') {
+    if (!onFocusedButton && (code === 'Space' || code === 'Enter' || code === 'NumpadEnter')) { event.preventDefault(); start(); }
+  } else if (screen === 'gameover') {
+    if (code === 'KeyR' || (!onFocusedButton && (code === 'Space' || code === 'Enter' || code === 'NumpadEnter'))) { event.preventDefault(); start(); }
+  }
 };
+
 root.addEventListener('click', click);
 root.addEventListener('pointerdown', press);
 root.addEventListener('pointerup', press);
 root.addEventListener('pointercancel', press);
 root.addEventListener('pointerout', press);
-canvas.addEventListener('keydown', key);
+window.addEventListener('keydown', onGlobalKeyDown);
 
-/** HMR/页面离开共用释放入口；监听、测试桥、Tween、音频和场景均成对清理。 */
+/** HMR/页面离开共用释放入口；监听、测试桥、Tween、输入、平台桥、音频和场景均成对清理。 */
 async function destroy(): Promise<void> {
   if (disposed) return;
   disposed = true;
   removeBridge();
   pressContext.revert();
+  input.destroy();
+  platform.destroy();
   root.removeEventListener('click', click);
   root.removeEventListener('pointerdown', press);
   root.removeEventListener('pointerup', press);
   root.removeEventListener('pointercancel', press);
   root.removeEventListener('pointerout', press);
-  canvas?.removeEventListener('keydown', key);
+  window.removeEventListener('keydown', onGlobalKeyDown);
   window.removeEventListener('pagehide', pagehide);
   await Promise.all([audio.destroy(), app.destroy()]);
 }
@@ -138,15 +279,33 @@ const pagehide = (event: PageTransitionEvent): void => { if (!event.persisted) v
 window.addEventListener('pagehide', pagehide);
 if (import.meta.hot) import.meta.hot.dispose(() => { void destroy(); });
 
-try {
-  await app.init();
-  await app.scenes.change(scene);
-  render();
-  removeBridge = installTestBridge({ ready: true, getSnapshot: () => session.snapshot(), start, pause: () => pause(), resume });
-} catch (error) {
-  await destroy();
-  root.innerHTML = '<section class="screen"><div class="panel error" role="alert"></div></section>';
-  const alert = root.querySelector('[role="alert"]');
-  if (alert) alert.textContent = `启动失败，请刷新重试。\n${error instanceof Error ? error.message : String(error)}`;
-  console.error(error);
+let pixiReady = false;
+async function boot(): Promise<void> {
+  if (disposed) return;
+  booting = true;
+  renderLoading(0.05);
+  try {
+    if (!pixiReady) {
+      await app.init();
+      pixiReady = true;
+    }
+    if (disposed) return;
+    renderLoading(0.2);
+    await preloadManifest(manifest as AssetsManifest, (_loaded, _total, ratio) => {
+      if (!disposed) renderLoading(0.2 + ratio * 0.7);
+    });
+    if (disposed) return;
+    await app.scenes.change(scene);
+    if (disposed) return;
+    renderLoading(1);
+    booting = false;
+    render();
+    platform.notifyReady();
+    removeBridge = installTestBridge({ ready: true, getSnapshot: () => session.snapshot(), start, pause: () => pause(), resume });
+  } catch (error) {
+    console.error(error);
+    if (!disposed) renderLoadError(error);
+  }
 }
+
+void boot();

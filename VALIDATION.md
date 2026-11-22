@@ -1,7 +1,19 @@
 # 母体仓库验收记录
 
-日期：2026-11-21（Asia/Shanghai）。工作目录：`D:/Codex-Game-Development-bot`。
+日期：2026-11-23（Asia/Shanghai）。工作目录：`D:/Codex-Game-Development-bot`。
 环境：Windows / Node.js v25.2.1 / pnpm 11.25.0。
+
+## PC 门户优先（ROSGames / CloudArcade 16:9 横屏）升级验收（2026-11-23）
+
+1. **内核与工具链扩展**：
+   - `@factory/game-core` 新增 `InputManager`（物理键码防中文输入法、防外层网页滚屏、斜向移动归一化、失焦清空状态）与 `PortalPlatformAdapter`（CloudArcade `ca_api` + `window.parent.postMessage` 双通道对接，单机运行自动回退模拟）；`AudioManager` 补齐 `loadSound` / `playSfx` / `playBgm` / `stopBgm` 及 SFX/BGM 独立静音总线。
+   - `gen-placeholder-assets.mjs` 升级为 **透明 WebP 优先标准**：纯 Node 零依赖直接编码标准 VP8L 无损透明 `.webp`（精灵自带 Alpha=0 透明安全边界、圆角主体与白色高光内环，全出血底图生成极简不透明 `.webp`），同时向下兼容 `.svg`/`.png`；`audit-perf.mjs` 收窄绝对路径规则避免普通 `'/'` 文本误报，并拦截 `state/` 对 `InputManager` / `PortalPlatformAdapter` 的直接引用。
+   - `skills/genres/` 补齐 8 项主力 PC 品类与专长规范（`arcade-action`、`roguelike`、`io-arena`、`tower-defense`、`physics-puzzle`、`puzzle`、`procedural-level-design`、`pixel-art-assets`），新增 `docs/PORTAL_SDK.md` 与 `.github/workflows/ci.yml`。
+2. **模板与浏览器实测结果**：
+   - `templates/pixi-ts` 升级为商业 Web 游戏标准 **「100% 视口全出血背景 + `1280×720` 安全区等比缩放」**、**标准六屏闭环（`Loading` 0%→100% 真实预加载进度页 → 商业化 `Start` 开始首页 → `HUD` → `Pause` / `Revive` → `GameOver`）**、**透明 WebP 资产示范** 与 **双路 GPU 特效底座**（`src/core/vfx/VfxManager.ts` 高清粒子/冲击波/飘字/震屏/顿帧对象池 + `PixelFxBridge.ts` 将 `patch-gg/pixelfx` 首屏烘焙为 `nearest` WebGL 序列帧），新增 `ManifestLoader.ts`（`preloadManifest` 批量真实进度预加载 + 强制锁定逻辑宽高 + GPU Mipmap + `≤4096px` 纹理上限）、`GameApp` 2K 物理帧缓冲自适应封顶，支持局部 HUD 更新、加载失败一键重试、`webglcontextlost` 恢复、一键全屏、静音开关与键鼠闭环。
+   - `pnpm run typecheck` 通过；`pnpm run test` **19/19 通过**（共享内核 12 项 + 模板 7 项）；`pnpm run test:tools` **4/4 通过**。
+   - `pnpm run build` + `node scripts/audit-perf.mjs --project templates/pixi-ts` 通过：17 个 dist 文件，JS 原始总量 **720218 bytes**，总产物 **774671 bytes**，违规数 **0**，生产包无 `__GAME_TEST__`。
+   - `pnpm run test:e2e`（`1280×720` Desktop Chrome 六屏闭环含 `00-loading` 真实进度捕获、`2560×1080` 21:9 超宽全出血 + `2560×1440` 2K 全屏缩放断言 + Pixel 7 移动兼容）**2/2 通过**，关键帧截图已重新生成并经视觉核验无重叠与裁切；`test:production`（`/factory-check/` 子路径真包验证）通过；`pnpm run review` 已导出合并 19 份协议文档的本地审核包。
 
 ## 官网与中文文档维护检查（2026-11-21）
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AudioManager, EventBus, MockPlatformAdapter, ObjectPool, SeededRNG, StorageManager } from '../index';
+import { AudioManager, EventBus, InputManager, MockPlatformAdapter, ObjectPool, PortalPlatformAdapter, SeededRNG, StorageManager } from '../index';
 import type { StorageBackend } from '../StorageManager';
 
 describe('EventBus', () => {
@@ -130,6 +130,113 @@ describe('MockPlatformAdapter', () => {
     expect(platform.translate('missing')).toBe('missing');
     platform.track('game_start', { seed: 42 });
     expect(platform.events[0]?.data).toEqual({ seed: 42 });
+    expect(await platform.submitScore(128.9)).toBe(true);
+    expect(await platform.submitScore(-5)).toBe(false);
+    expect(platform.submittedScores).toEqual([128]);
+    platform.gameplayStart();
+    expect(platform.isGameplayActive).toBe(true);
+    platform.gameplayStop();
+    expect(platform.isGameplayActive).toBe(false);
+  });
+});
+
+describe('PortalPlatformAdapter', () => {
+  it('bridges CloudArcade ca_api, parent postMessage events, and portal commands', async () => {
+    const posted: unknown[] = [];
+    const submitScoreSpy = vi.fn();
+    const showAdSpy = vi.fn();
+    let messageHandler: ((event: MessageEvent) => void) | undefined;
+    const fakeParent = {
+      ca_api: { submit_score: submitScoreSpy, show_ad: showAdSpy },
+      postMessage: vi.fn((payload: unknown) => { posted.push(payload); }),
+    };
+    const fakeWindow = {
+      parent: fakeParent,
+      addEventListener: vi.fn((type: string, listener: (event: MessageEvent) => void) => {
+        if (type === 'message') messageHandler = listener;
+      }),
+      removeEventListener: vi.fn(),
+    };
+    vi.stubGlobal('window', fakeWindow);
+    try {
+      const onMuteChange = vi.fn();
+      const onPause = vi.fn();
+      const portal = new PortalPlatformAdapter({
+        platform: 'rosgames',
+        adTimeoutMs: 20,
+        handlers: { onMuteChange, onPause },
+      });
+      portal.notifyLoadingProgress(0.5);
+      portal.notifyReady();
+      portal.gameplayStart();
+      expect(await portal.submitScore(950)).toBe(true);
+      expect(submitScoreSpy).toHaveBeenCalledWith(950);
+      expect(posted).toContainEqual({ source: 'rosgames-game', type: 'loading_progress', payload: { progress: 0.5 } });
+      expect(posted).toContainEqual({ source: 'rosgames-game', type: 'ready', payload: { platform: 'rosgames' } });
+      expect(posted).toContainEqual({ source: 'rosgames-game', type: 'gameplay_start', payload: {} });
+      expect(posted).toContainEqual({ source: 'rosgames-game', type: 'submit_score', payload: { score: 950 } });
+      expect(posted).toContainEqual({ type: 'score', score: 950 });
+
+      messageHandler?.({ origin: 'https://www.rosgames.com', data: { source: 'rosgames-portal', type: 'mute', payload: { muted: true } } } as MessageEvent);
+      messageHandler?.({ origin: 'https://www.rosgames.com', data: { source: 'rosgames-portal', type: 'pause' } } as MessageEvent);
+      expect(onMuteChange).toHaveBeenCalledWith(true);
+      expect(onPause).toHaveBeenCalledTimes(1);
+
+      const adPromise = portal.showRewardedAd('revive');
+      expect(showAdSpy).toHaveBeenCalledWith('ima');
+      const adReq = posted.find((item) => typeof item === 'object' && item !== null && (item as { type?: string }).type === 'ad_request') as { payload: { requestId: string } };
+      messageHandler?.({
+        origin: 'https://www.rosgames.com',
+        data: { source: 'rosgames-portal', type: 'ad_result', payload: { requestId: adReq.payload.requestId, rewarded: true } },
+      } as MessageEvent);
+      expect(await adPromise).toEqual({ rewarded: true, reason: 'completed' });
+      portal.destroy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('InputManager', () => {
+  it('tracks physical key codes, normalizes diagonal axes, blocks scroll keys and clears on blur', () => {
+    const keyTarget = new EventTarget();
+    const pointerTarget = new EventTarget();
+    const input = new InputManager({ keyboardTarget: keyTarget, pointerTarget });
+
+    const spaceEvent = Object.assign(new Event('keydown', { cancelable: true }), { code: 'Space', repeat: false });
+    keyTarget.dispatchEvent(spaceEvent);
+    expect(spaceEvent.defaultPrevented).toBe(true);
+    expect(input.isActionDown('primary')).toBe(true);
+    expect(input.justPressed('primary')).toBe(true);
+
+    input.endFrame();
+    expect(input.isActionDown('primary')).toBe(true);
+    expect(input.justPressed('primary')).toBe(false);
+
+    // 中文输入法激活时 event.key 可能是 'Process'，但物理键码 event.code 仍是 'KeyW' / 'KeyD'
+    keyTarget.dispatchEvent(Object.assign(new Event('keydown'), { code: 'KeyW', key: 'Process', repeat: false }));
+    keyTarget.dispatchEvent(Object.assign(new Event('keydown'), { code: 'KeyD', key: 'Process', repeat: false }));
+    const axis = input.getMoveAxis();
+    expect(Math.hypot(axis.x, axis.y)).toBeCloseTo(1, 5);
+
+    const wheelEvent = Object.assign(new Event('wheel', { cancelable: true }), { deltaY: 120 });
+    pointerTarget.dispatchEvent(wheelEvent);
+    expect(wheelEvent.defaultPrevented).toBe(true);
+    expect(input.wheel).toBe(120);
+
+    const menuEvent = new Event('contextmenu', { cancelable: true });
+    pointerTarget.dispatchEvent(menuEvent);
+    expect(menuEvent.defaultPrevented).toBe(true);
+
+    pointerTarget.dispatchEvent(Object.assign(new Event('pointerdown'), { clientX: 640, clientY: 360, button: 0, pointerType: 'mouse' }));
+    expect(input.getWorldPointer((x, y) => ({ x: x * 2, y: y * 2 }))).toEqual({ x: 1280, y: 720 });
+
+    // 窗口失焦清空所有按键，防止切回后角色卡键乱跑
+    keyTarget.dispatchEvent(new Event('blur'));
+    expect(input.isActionDown('up')).toBe(false);
+    expect(input.pointer.isDown).toBe(false);
+
+    input.destroy();
   });
 });
 
@@ -166,7 +273,8 @@ describe('AudioManager', () => {
       const audio = new AudioManager(target as Document);
       target.dispatchEvent(new Event('pointerdown'));
       await Promise.resolve();
-      expect(gains).toHaveLength(1);
+      // master + sfxBus + bgmBus
+      expect(gains).toHaveLength(3);
       hidden = true;
       target.dispatchEvent(new Event('visibilitychange'));
       expect(gains[0]?.gain.setValueAtTime).toHaveBeenLastCalledWith(0, 0);
@@ -176,9 +284,76 @@ describe('AudioManager', () => {
       expect(gains[0]?.gain.setValueAtTime).toHaveBeenLastCalledWith(0, 0);
       audio.setMuted(false);
       expect(gains[0]?.gain.setValueAtTime).toHaveBeenLastCalledWith(1, 0);
+      audio.setSfxMuted(true);
+      expect(audio.isSfxMuted).toBe(true);
+      expect(gains[1]?.gain.setValueAtTime).toHaveBeenLastCalledWith(0, 0);
+      audio.setBgmMuted(true);
+      expect(audio.isBgmMuted).toBe(true);
+      expect(gains[2]?.gain.setValueAtTime).toHaveBeenLastCalledWith(0, 0);
       await audio.destroy();
       target.dispatchEvent(new Event('touchstart'));
-      expect(gains).toHaveLength(1);
+      expect(gains).toHaveLength(3);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('loads audio buffers, plays SFX and looping BGM, and cleans up on stop/destroy', async () => {
+    const sources: { buffer: unknown; loop: boolean; playbackRate: { value: number }; onended: (() => void) | null; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }[] = [];
+    class FakeAudioContext {
+      state = 'running';
+      currentTime = 0;
+      destination = {};
+      resume = vi.fn(async () => {});
+      close = vi.fn(async () => {});
+      decodeAudioData = vi.fn(async () => ({ duration: 1.5 }));
+      createGain() {
+        return { gain: { setValueAtTime: vi.fn() }, connect: vi.fn(), disconnect: vi.fn() };
+      }
+      createBufferSource() {
+        const source = {
+          buffer: null as unknown,
+          loop: false,
+          playbackRate: { value: 1 },
+          onended: null as (() => void) | null,
+          connect: vi.fn(),
+          disconnect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+        };
+        sources.push(source);
+        return source;
+      }
+    }
+    const fetchMock = vi.fn(async (url: string) => ({
+      ok: url !== 'assets/missing.mp3',
+      arrayBuffer: async () => new ArrayBuffer(8),
+    }));
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const audio = new AudioManager();
+      await audio.unlock();
+      expect(await audio.loadSound('missing', 'assets/missing.mp3')).toBe(false);
+      // 并发重复加载同一 id 只发起一次 fetch
+      const [first, second] = await Promise.all([
+        audio.loadSound('hit', 'assets/hit.mp3'),
+        audio.loadSound('hit', 'assets/hit.mp3'),
+      ]);
+      expect(first).toBe(true);
+      expect(second).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(audio.playSfx('hit', { volume: 0.8, rate: 1.2 })).toBe(true);
+      expect(sources).toHaveLength(1);
+      expect(sources[0]?.playbackRate.value).toBe(1.2);
+      expect(audio.playBgm('hit', { volume: 0.5, loop: true })).toBe(true);
+      expect(audio.currentBgm).toBe('hit');
+      expect(sources[1]?.loop).toBe(true);
+      audio.stopBgm();
+      expect(audio.currentBgm).toBeUndefined();
+      expect(sources[1]?.stop).toHaveBeenCalledTimes(1);
+      audio.setSfxMuted(true);
+      expect(audio.playSfx('hit')).toBe(false);
+      await audio.destroy();
+      expect(audio.playBgm('hit')).toBe(false);
     } finally { vi.unstubAllGlobals(); }
   });
 });

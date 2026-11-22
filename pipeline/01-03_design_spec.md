@@ -1,10 +1,10 @@
 # Stage 1 · Step 01–03：策划与视觉契约
 
-输入：用户玩法目标、目标设备/横竖屏、`skills/polish/game-design-theory.md`、`skills/polish/game-ui-ux.md`。
+输入：用户玩法目标、目标设备/横竖屏、`skills/polish/game-design-theory.md`、`skills/polish/game-ui-ux.md`（随机地图/百关生成加读 `skills/genres/procedural-level-design.md`，复古像素风加读 `skills/genres/pixel-art-assets.md`）。
 
 执行：
 1. Step 01 写一句话核心体验，确定 3–5 分钟循环、胜负、首局难度及可测数值。
-2. Step 02 定义背景延展层和安全区，列明亮风 tokens、五屏布局、前 5 秒无字 FTUE 与资产清单。
+2. Step 02 按「100% 视口全出血背景 + `1280×720` 安全区等比缩放」定义视口与双层舞台（背景无圆角无边框 `cover` 铺满全视口，Canvas `world` 与 DOM `#ui-root` 共用 `1280×720` 安全区等比居中），列明亮风 tokens、六屏布局（`Loading` 0%→100% 真实加载页 + 商业化 `Start` 开始首页 + `HUD` / `Pause` / `Revive` / `GameOver`）、前 5 秒无字 FTUE 与资产清单。
 3. Step 03 逐项对照下列模板，提出待确认决策，登记 STATUS，停止等待人工批准。
 
 输出 `apps/<slug>/_artifacts/01_GDD.md` 模板：
@@ -23,11 +23,11 @@
 ```md
 # ART / UI SPEC
 明亮 Design Tokens（背景、面板、主色、强调、文字、圆角、阴影）：
-设计尺寸 / 安全区 / 背景延展策略：
-Start / HUD / Pause / Revive / GameOver 布局：
+视口适配标准（100% 视口全出血背景 cover 零黑边 + 1280×720 安全区 Canvas/DOM 同步等比缩放）：
+Loading（0%→100% 真实预加载进度与失败重试）/ Start（含静音/全屏快捷开关与最高纪录的开始首页）/ HUD / Pause / Revive / GameOver 六屏布局：
 HUD 信息（最多三组）/ 无字 FTUE：
-资产表（id、相对 path、width、height、anchor、透明边界、用途）：
-替换契约（保持路径和尺寸，覆盖 public/assets 后零代码修改）：
+资产表（id、相对 .webp 路径、逻辑 width/height、bleed 全出血标记、正式出图像素 @2x、scaleMode linear/nearest、anchor、Alpha 透明边界、用途）：
+替换契约（透明 WebP 优先标准：精灵带 Alpha 透明通道 .webp、底图全出血 .webp；ManifestLoader 锁定逻辑宽高并启用 Mipmap，覆盖 @2x 正式图后零代码改动且 1080p/2K 全屏不失真）：
 音效 / 动效 / reduced-motion：
 ```
 **[HUMAN GATE 1] STOP 等待人工确认**，不建玩法、不跨到 Stage 2。

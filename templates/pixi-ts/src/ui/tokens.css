@@ -14,32 +14,51 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
+  --stage-width: 1280px;
+  --stage-height: 720px;
+  --stage-x: 0px;
+  --stage-y: 0px;
+  --stage-scale: 1;
   background: var(--color-bg);
   color: var(--color-text);
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
 button { font: inherit; }
-#game-shell { position: relative; width: 100%; height: 100%; height: 100dvh; overflow: hidden; }
+/* 100% 视口全出血外壳与画布（禁止锁成固定像素小框外露留白） */
+#game-shell { position: relative; width: 100vw; height: 100vh; width: 100dvw; height: 100dvh; overflow: hidden; }
 #game-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-#ui-root { position: absolute; inset: 0; pointer-events: none; padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(16px + var(--safe-left)); }
+/* 1280×720 安全区等比缩放舞台（与 Pixi world 坐标系像素级对齐） */
+#ui-root { position: absolute; left: var(--stage-x, 0px); top: var(--stage-y, 0px); width: var(--stage-width, 1280px); height: var(--stage-height, 720px); transform: scale(var(--stage-scale, 1)); transform-origin: 0 0; pointer-events: none; padding: 16px 24px 20px; }
 .screen { height: 100%; display: grid; place-items: center; }
-.panel { pointer-events: auto; width: min(100%, 340px); padding: 28px; border: 2px solid #fff; border-radius: var(--radius-panel); background: #fffffff0; box-shadow: 0 14px 44px #4276a820; text-align: center; }
+.panel { pointer-events: auto; width: min(100%, 400px); padding: 30px; border: 2px solid #fff; border-radius: var(--radius-panel); background: #fffffff0; box-shadow: 0 14px 44px #4276a820; text-align: center; }
 .eyebrow { font-size: 12px; letter-spacing: 3px; color: var(--color-muted); }
-h1 { font-size: clamp(25px, 7vw, 34px); margin: 10px 0 16px; }
+h1 { font-size: clamp(25px, 4vw, 34px); margin: 10px 0 16px; }
 p { line-height: 1.6; color: var(--color-muted); }
-.button { pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 64px; min-height: 48px; border: 0; border-radius: var(--radius-button); padding: 12px 22px; color: #fff; background: var(--color-primary); box-shadow: 0 5px 0 var(--color-primary-shadow); font-weight: 700; touch-action: manipulation; }
+.button { pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 64px; min-height: 48px; border: 0; border-radius: var(--radius-button); padding: 12px 22px; color: #fff; background: var(--color-primary); box-shadow: 0 5px 0 var(--color-primary-shadow); font-weight: 700; touch-action: manipulation; transition: filter .12s ease; }
+.button:hover:not(:disabled) { filter: brightness(1.06); }
 .button:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--color-primary-shadow); }
 .button:focus-visible, canvas:focus-visible { outline: 3px solid var(--color-text); outline-offset: 5px; }
 .button:disabled { opacity: .55; cursor: wait; }
 .button.secondary { background: #e8f0fc; color: var(--color-text); box-shadow: 0 5px 0 #c4d6ef; }
+.button.icon-only { min-width: 48px; padding: 12px; }
 .actions { display: flex; flex-direction: column; gap: 16px; }
 .hud { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px; }
+.hud-end { justify-content: flex-end; }
+.hud-tools { display: flex; align-items: center; gap: 8px; }
+.start-shell { position: relative; width: 100%; height: 100%; display: grid; place-items: center; }
+.start-shell .hud { position: absolute; top: 0; left: 0; right: 0; }
+.record-pill { display: inline-block; margin: 0 0 18px; padding: 6px 16px; border-radius: 999px; background: #f0f7ff; color: var(--color-text); font-size: 14px; font-weight: 700; }
+.button.cta { min-width: 188px; min-height: 54px; font-size: 18px; padding: 14px 28px; }
+.progress-track { width: 100%; height: 14px; border-radius: 999px; background: #e3effc; overflow: hidden; margin: 14px 0 10px; box-shadow: inset 0 2px 4px #4276a81a; }
+.progress-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--color-primary), #67b0ff); transition: width .12s ease-out; }
+.progress-label { font-size: 14px; font-weight: 800; color: var(--color-muted); font-variant-numeric: tabular-nums; }
 .metric { background: var(--color-panel); border-radius: 16px; padding: 10px 18px; box-shadow: 0 5px 18px #4276a816; }
 .number { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 24px; }
+.best { font-size: 14px; color: var(--color-muted); margin-top: 4px; }
 .icon { width: 20px; height: 20px; fill: currentColor; }
-.ftue { position: absolute; left: 50%; top: 50%; width: 190px; height: 190px; margin: -95px; border: 4px solid #fff; border-radius: 50%; animation: pulse 1s ease-in-out infinite; }
-.ftue::after { content: '☝'; position: absolute; right: 12px; bottom: -24px; font-size: 42px; }
+.ftue { position: absolute; left: 50%; top: 50%; width: 200px; height: 200px; margin: -100px; border: 4px solid #fff; border-radius: 50%; animation: pulse 1s ease-in-out infinite; }
+.ftue::after { content: 'Click / Space'; position: absolute; left: 50%; bottom: -40px; transform: translateX(-50%); white-space: nowrap; font-size: 14px; font-weight: 700; color: var(--color-text); background: #ffffffeb; padding: 4px 12px; border-radius: 999px; box-shadow: 0 4px 12px #4276a820; }
 .error { white-space: pre-wrap; }
 @keyframes pulse { 50% { transform: scale(1.12); opacity: .6; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

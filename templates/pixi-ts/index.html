@@ -5,11 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#edf7ff" />
     <title>Factory · 星光练习场</title>
+    <style>html,body{margin:0;height:100%;background:#edf7ff;overflow:hidden}</style>
   </head>
   <body>
     <main id="game-shell" aria-label="星光练习场">
       <canvas id="game-canvas" aria-label="点击中央星球收集星光" tabindex="0"></canvas>
-      <div id="ui-root"></div>
+      <div id="ui-root" data-screen="loading"></div>
     </main>
     <script type="module" src="./src/main.ts"></script>
   </body>

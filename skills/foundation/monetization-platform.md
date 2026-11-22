@@ -1,6 +1,8 @@
 # 平台与商业化
 
-所有广告、埋点、多语言调用 `IPlatformAdapter`；默认 `MockPlatformAdapter` 明确模拟，不当成真实平台结算。
+所有广告、排行榜分数、活跃态通知、埋点、多语言调用 `IPlatformAdapter`；PC 自建门户默认使用 `PortalPlatformAdapter`（兼容 CloudArcade `ca_api` 与 `window.parent.postMessage`，独立打开时自动无感回退到 `MockPlatformAdapter`）。
+
+- 门户联动与排行榜：进入/离开实时操作调用 `gameplayStart()` / `gameplayStop()`；结算有效分数调用 `submitScore(score)` 同步至 CloudArcade 排行榜。
 
 - 激励视频复活位：失败 → Revive；同一局最多一次（GDD 可细化）；点击后锁定按钮，await 结果，仅 `rewarded: true` 授予复活。取消、失败、超时均允许回到结算，不吞输入。请求期间暂停游戏。
 - 插屏只在局间安全点，禁止首局首次输入和动作中途弹出。适配器冷却至少 90 秒，失败不重复轰炸；SDK 就绪与未成年人限制由平台实现处理。
