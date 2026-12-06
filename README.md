@@ -13,6 +13,7 @@
 | 内容 | 阅读入口 | 说明 |
 | --- | --- | --- |
 | 工厂协议与人审门禁 | [AGENTS.md](AGENTS.md) | 四阶段、两个人审门禁、六条红线 |
+| 页面全流程与 UI 出图（图文） | [页面流程指南](docs/UI_FLOW.md) | 7 大界面实机截图、状态流转图与分层出图清单 |
 | 模块职责与共享内核 API | [架构说明](docs/ARCHITECTURE.md) | 状态/渲染/UI 分层、生命周期、接口返回值 |
 | ROSGames / CloudArcade 对接 | [门户对接指南](docs/PORTAL_SDK.md) | 16:9 横屏打包上传、`ca_api` 与 `iframe` 消息桥代码 |
 | 自动化命令与排错 | [工具手册](docs/TOOLING.md) | 参数、输入输出、预算、错误处理 |
@@ -71,6 +72,37 @@ pnpm --filter @factory/star-demo run dev
 工件保存在 `apps/<slug>/_artifacts/`；进度写入 `STATUS.md`。每次游戏会话只执行一个阶段；门禁的人工批准必须真实记录。具体执行步骤以根协议和对应 `pipeline/` 手册为准。
 
 模板示例为确定性的点击收集器，用来验证商业界面闭环（Loading 真实进度预加载 → Start 开始首页 / Settings 设置弹窗 → HUD → 三出口 Pause / Revive → GameOver）、输入、音频偏好持久化和生命周期；不等于完整 puzzle/roguelike。正式项目的随机玩法须按规范补充 1000 局完整 Monte Carlo。示例动作状态采用确定性边界断言，内核另验证 1000 seeds 的 RNG 重放。
+
+### 标准商业页面全流程预览（图文）
+
+完整交互契约、门户回调时机与分层出图细则详见 **[页面全流程与 UI 分层出图规范（图文版）](docs/UI_FLOW.md)**。
+
+```mermaid
+flowchart LR
+    Loading["00 · Loading 预加载"] --> Start["01 · Start 首页"]
+    Start --> Settings["01b · Settings 设置"]
+    Settings --> Start
+    Start --> HUD["02 · HUD 局内 + FTUE"]
+    HUD --> Pause["03 · Pause 三出口暂停"]
+    Pause --> HUD
+    Pause --> Start
+    HUD --> Revive["04 · Revive 激励复活"]
+    Revive --> HUD
+    Revive --> GameOver["05 · GameOver 结算"]
+    HUD --> GameOver
+    GameOver --> HUD
+    GameOver --> Start
+```
+
+| `00 · Loading` 真实进度预加载（0%→100%） | `01 · Start` 商业开始首页 |
+| :---: | :---: |
+| ![00 Loading](docs/images/ui-flow/00-loading.png) | ![01 Start](docs/images/ui-flow/01-start.png) |
+| **`01b · Settings` 独立设置弹窗（BGM/SFX 持久化）** | **`02 · HUD` 局内游玩与前 5 秒无字引导** |
+| ![01b Settings](docs/images/ui-flow/01b-settings.png) | ![02 HUD](docs/images/ui-flow/02-hud.png) |
+| **`03 · Pause` 商业三出口暂停页（继续/重开/回首页）** | **`04 · Revive` 激励视频复活挽留页** |
+| ![03 Pause](docs/images/ui-flow/03-pause.png) | ![04 Revive](docs/images/ui-flow/04-revive.png) |
+| **`05 · GameOver` 结算与排行榜上报页** | **UI 分层出图铁律** |
+| ![05 GameOver](docs/images/ui-flow/05-gameover.png) | 通用面板/按钮/拨动开关走 **CSS Tokens**；主标题 `title_logo.webp`、结算徽章及玩法精灵走 **`@2x` Alpha 透明 `.webp`**；背景走 **`2560×1440` 全出血 `.webp`** |
 
 ## 资产契约
 

@@ -1,0 +1,156 @@
+# 页面全流程与 UI 分层出图规范（图文版）
+
+官方网站：[ROSGames](https://www.rosgames.com/) · [返回 README](../README.md) · 关联规范：[skills/polish/game-ui-ux.md](../skills/polish/game-ui-ux.md)
+
+本文档以 `templates/pixi-ts` 的 `1280×720` PC 横屏实机渲染截图为基准，完整展示工厂所有游戏的**标准 7 界面/弹窗流转关系、交互与门户 SDK 触发边界、快捷键映射及 UI 分层出图清单**。所有子项目在 Stage 1 编写 `_artifacts/02_ART_UI_SPEC.md` 时均以此为基线。
+
+---
+
+## 一、全局页面状态流转图
+
+```mermaid
+flowchart TD
+    Boot["浏览器打开页面 (0ms 挂载 DOM 骨架)"] --> Loading["00 · Loading 首屏预加载页 (0% → 100%)"]
+    Loading -- "preloadManifest 完成 + notifyReady()" --> Start["01 · Start 商业开始首页"]
+    Loading -- "网络/资源异常" --> Retry["显示重试按钮 · 点击重新预加载"]
+    Retry --> Loading
+
+    Start -- "点击右上 ⚙ 设置" --> Settings["01b · Settings 独立设置弹窗"]
+    Settings -- "完成 / Esc 关闭 (StorageManager 持久化)" --> Start
+
+    Start -- "开始游戏 / Space / Enter (解锁 WebAudio + gameplayStart)" --> HUD["02 · HUD 局内游玩界面 + 前 5 秒无字引导"]
+
+    HUD -- "右上暂停 / Esc / P / 窗口失焦 / 切后台" --> Pause["03 · Pause 商业三出口暂停页"]
+    Pause -- "继续游戏 / Esc / P" --> HUD
+    Pause -- "重新开始 / R (重置种子新开一局)" --> HUD
+    Pause -- "返回首页 (GameSession.home)" --> Start
+
+    HUD -- "首次失败 / 倒计时归零 (本局未复活)" --> Revive["04 · Revive 激励视频挽留页"]
+    Revive -- "点击复活且 showRewardedAd 返回 rewarded: true" --> HUD
+    Revive -- "点击结束本局 / 广告取消或失败" --> GameOver["05 · GameOver 结算弹窗"]
+    HUD -- "二次失败 (本局已用过复活)" --> GameOver
+
+    GameOver -- "submitScore 提交最高分 + 插屏冷却检查" --> GameOverActions{"玩家选择"}
+    GameOverActions -- "再玩一次 / Space / Enter / R" --> HUD
+    GameOverActions -- "返回首页" --> Start
+```
+
+---
+
+## 二、视口适配架构：100% 全出血背景 + `1280×720` 安全区
+
+工厂严禁把游戏外层锁成带黑边的固定小框，也严禁让左右 UI 在 21:9 超宽屏下扯散到屏幕边缘，统一采用双层同心舞台：
+
+```mermaid
+flowchart TB
+    subgraph Viewport["#game-shell / #game-canvas · 100dvw × 100dvh 全视口"]
+        direction TB
+        Bleed["全出血背景层 (2560×1440 .webp · bleed: true · cover 无黑边铺满，边缘允许裁切)"]
+        subgraph SafeZone["1280×720 逻辑安全区 · Canvas world 与 DOM #ui-root 像素级重合等比居中"]
+            World["Canvas 玩法舞台 (精灵、双路 GPU 特效、无字引导光圈)"]
+            UIRoot["DOM UI 层 (--stage-scale 等比缩放 · 弹窗用 100vmax 阴影压暗全视口)"]
+        end
+    end
+```
+
+---
+
+## 三、逐屏图文详解与交互契约
+
+### 1. `00 · Loading` 首屏真实资源预加载页
+
+![00 Loading 首屏预加载页](images/ui-flow/00-loading.png)
+
+- **核心职责**：消除首屏白屏与进局后贴图闪烁。`index.html` 内置极简静态骨架（`0ms` 可见），启动后由 `ManifestLoader.preloadManifest(manifest, onProgress)` 批量预加载全部 `.webp` 贴图（若接入 `pixelfx` 像素特效，同步在此阶段完成 GPU 序列帧烘焙）。
+- **交互与门户协议**：
+  - 实时驱动 `role="progressbar"` 的 `0% → 100%` 宽度与百分比数字（`tabular-nums` 等宽数字防抖动），同步调用 `platform.notifyLoadingProgress(p)`。
+  - 全部就绪后调用 `platform.notifyReady()` 自动切入 `Start` 首页；任一资源加载失败时展示「重试加载」按钮，不卡死在半截进度条。
+
+---
+
+### 2. `01 · Start` 商业开始首页
+
+![01 Start 商业开始首页](images/ui-flow/01-start.png)
+
+- **核心职责**：门户玩家第一眼建立品质感的主入口，一眼看懂主题、最高纪录与开局主按钮。
+- **界面构成与交互**：
+  - **右上工具组**：`⚙ 设置`（打开独立设置弹窗）、`🔊 快速静音`（`M` 键同步）、`⛶ 全屏切换`（`F` 键同步）。
+  - **中央主卡片**：门户副标题、游戏主视觉标题（正式项目替换为透明 `title_logo.webp`）、一句话操作提示、本地 `StorageManager` 读取的最高纪录徽章、带 5px 底部厚度的 3D「开始游戏」主按钮。
+  - **音频解锁**：首次点击「开始游戏」或按 `Space` / `Enter` 时，同步触发 `audio.unlock()` 解锁浏览器 `AudioContext` 并通知门户 `platform.gameplayStart()`。
+
+---
+
+### 3. `01b · Settings` 独立设置弹窗
+
+![01b Settings 独立设置弹窗](images/ui-flow/01b-settings.png)
+
+- **核心职责**：提供商业门户必备的音频分轨控制与 PC 键位速查，偏好跨刷新持久保存。
+- **界面构成与交互**：
+  - **背景音乐（BGM）独立开关**：绑定 `audio.setBgmMuted()`，采用无障碍 `role="switch"` + `aria-checked` 拨动开关。
+  - **游戏音效（SFX）独立开关**：绑定 `audio.setSfxMuted()`，与 BGM 互不干扰；每次切换即时写入 `StorageManager`（键名 `audio-prefs`）。
+  - **PC 快捷键提示卡**：清晰列出核心物理按键（`Space` / `Esc` / `P` / `R` / `M` / `F`）。
+  - **全屏切换与关闭**：提供大尺寸「全屏切换」与「完成」主按钮，支持按 `Esc` 键直接关闭返回 `Start` 首页，全出血半透明遮罩阻断底层误触。
+
+---
+
+### 4. `02 · HUD` 局内游玩界面（含前 5 秒无字 FTUE）
+
+![02 HUD 局内游玩界面](images/ui-flow/02-hud.png)
+
+- **核心职责**：最大化留出中央玩法视野，实时反馈核心分数与前 5 秒直觉引导。
+- **界面构成与交互**：
+  - **极简顶栏（严控 ≤ 3 组信息）**：左上核心计分胶囊（局部更新文本节点，严禁每帧重挂整棵 DOM 树导致掉帧或断焦），右上快捷静音、全屏与「暂停」按钮。
+  - **前 5 秒无字视觉引导（FTUE）**：开局首帧在目标周围显示呼吸光圈/键鼠手势提示，玩家完成第一次有效交互后立即触发粒子+音效正反馈并**本局永久隐藏引导**，严禁用长篇说明弹窗挡住第一秒操作。
+
+---
+
+### 5. `03 · Pause` 商业三出口暂停弹窗
+
+![03 Pause 商业三出口暂停页](images/ui-flow/03-pause.png)
+
+- **核心职责**：玩家中途打断、调音量、重开本局或退回主菜单的安全中枢。
+- **触发路径**：点击右上「暂停」、按 `Esc` / `P`、浏览器标签页切后台（`visibilitychange`）、窗口失焦（`blur` 清空按住键位防卡键）或门户宿主下发 `pause` 消息。暂停期间同步通知 `platform.gameplayStop()`，回到前台后**保持暂停等待玩家显式点击继续**，不后台偷跑时间。
+- **界面构成（两开关 + 三出口）**：
+  - **局内音频直调**：内置与首页设置实时同步的 **背景音乐 / 游戏音效** 两个拨动开关，无需退回首页即可调音。
+  - **三大标准出口**：
+    1. `▶ 继续游戏`（主按钮 / `Esc` / `P`）：无缝恢复原局状态与剩余时间。
+    2. `↻ 重新开始`（次按钮 / `R`）：立即以新种子重开一局进入 `HUD`。
+    3. `⌂ 返回首页`（次按钮）：调用 `GameSession.home()` 安全清理当局状态回到 `Start`。
+
+---
+
+### 6. `04 · Revive` 激励视频挽留弹窗
+
+![04 Revive 激励视频挽留页](images/ui-flow/04-revive.png)
+
+- **核心职责**：单局首次失败/超时后的商业化变现挽留节点（每局最多触发一次）。
+- **广告边界铁律**：
+  - 点击「复活」调用 `platform.showRewardedAd('revive')`，期间自动静音游戏音频。
+  - **仅当返回 `{ rewarded: true }` 时**才调用 `game.revive()` 恢复局内续玩；若用户中途关闭广告、无填充或加载报错（`rewarded: false`），直接进入 `GameOver` 结算，严禁无条件免费复活。
+  - 点击「结束本局」跳过广告直接进入 `GameOver`。
+
+---
+
+### 7. `05 · GameOver` 结算弹窗
+
+![05 GameOver 结算弹窗](images/ui-flow/05-gameover.png)
+
+- **核心职责**：放大当局成就感、对比历史最高纪录、上报门户排行榜并引导快速复玩。
+- **界面构成与交互**：
+  - **成绩结算**：展示当局最终得分与历史最高分（破纪录时持久更新 `StorageManager` 并通过 `PortalPlatformAdapter.submitScore()` 同步上报 CloudArcade `ca_api` 与父窗口 `postMessage`）。
+  - **插屏广告时机**：仅在局末结算向重开/回首页过渡且满足平台冷却间隔（默认 ≥60s）时按需请求 `showInterstitialAd`；绝不在局内操作途中突然弹出插屏。
+  - **双出口按钮**：醒目 3D 主按钮 `↻ 再玩一次`（支持 `Space` / `Enter` / `R` 秒开下一局） + 次按钮 `⌂ 返回首页`。
+
+---
+
+## 四、UI 分层出图速查表（CSS Tokens vs 透明 WebP）
+
+为避免「把整个弹窗和文字切成死图导致包体臃肿、多语言爆框、缩放发虚」，所有项目严格执行以下分层契约：
+
+| 视觉元素层级 | 实现方式 | 格式与分辨率要求 | 说明 |
+| --- | --- | --- | --- |
+| **通用弹窗底板、3D 按钮、拨动开关、进度条、半透明遮罩** | **CSS Design Tokens**（`src/ui/tokens.css`） | 零位图开销（纯 CSS 变量控制圆角/阴影/配色） | 支持任意分辨率无损锐利渲染、多语言自适应伸缩、`:hover`/`:active` 物理按压动效 |
+| **纯几何工具小图标**（齿轮、喇叭、全屏、播放、主页、刷新） | **内联 SVG**（`src/ui/icons.ts`） | `viewBox="0 0 24 24"` 矢量路径 | 带 `aria-hidden="true"`，外层按钮配 `aria-label` |
+| **UI 视觉焦点图**（首页游戏大标题 `title_logo`、结算皇冠/星章徽章、无字引导手势插画） | **带 Alpha 透明通道位图** | **`.webp`（强制 Alpha 透明通道，`@2x` 像素出图）** | 严禁带纯色矩形底框；登记入 `assets.manifest.json` 锁定逻辑宽高 |
+| **玩法核心精灵**（角色、怪物、棋子、弹体、道具、合成物） | **带 Alpha 透明通道位图** | **`.webp`（强制 Alpha 透明通道，`@2x` 像素出图，单图 `≤4096px`）** | 默认 `scaleMode: "linear"` 开启 GPU Mipmap；像素风设 `"nearest"` |
+| **全视口场景背景图** | **全出血不透明位图** | **`.webp`（推荐 `2560×1440`，清单设 `"bleed": true`）** | 按 `cover` 铺满 100% 视口零黑边，重要视觉元素避开四周边缘 15% 裁切区 |
