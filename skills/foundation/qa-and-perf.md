@@ -6,7 +6,7 @@
 
 ## Playwright E2E
 webServer 使用 Vite `--mode test`；等待 `ready` 或可见 UI，断言真实输入后的状态与界面一致；收集 pageerror、console error，禁止用 `waitForTimeout` 掩盖竞态。
-截图至少 Loading、Start、HUD、Pause、Revive、GameOver 六屏，路径 `_artifacts/_screenshots/`；固定 viewport、seed、动画条件。验证子路径生产入口无 404、触控设备、窄屏和恢复。
+截图至少 Loading、Start、Settings（设置弹窗）、HUD、Pause（三出口暂停页）、Revive、GameOver 七张关键帧，路径 `_artifacts/_screenshots/`；固定 viewport、seed、动画条件。验证子路径生产入口无 404、触控设备、窄屏和恢复。
 
 ## 单元/模拟标准
 纯逻辑不启动浏览器。策略/随机类固定 1000 seeds 跑 1000 完整局；报告胜率、平均回合/局长、死局率、异常 seed，断言采用 GDD 允许范围。动作/物理类固定 dt，断言边缘接触、越界、零时间、暂停、事件次序；同一 seed+输入必须复现。严禁为了通过测试放宽目标区间。

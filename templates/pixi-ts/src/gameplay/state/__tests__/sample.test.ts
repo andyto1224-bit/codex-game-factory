@@ -25,6 +25,10 @@ describe('deterministic action state boundaries', () => {
     expect(game.tap()).toBe(false);
     game.start(9);
     expect(game.snapshot()).toEqual({ screen: 'hud', score: 0, seed: 9, revived: false });
+    game.tap();
+    game.pause();
+    game.home();
+    expect(game.snapshot()).toEqual({ screen: 'start', score: 0, seed: 9, revived: false });
   });
 
   it('handles cancelled rewards and snapshots cannot mutate internal state', () => {

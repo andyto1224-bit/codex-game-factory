@@ -14,11 +14,24 @@ import './ui/tokens.css';
 const dictionary = {
   brand: 'ROSGAMES · PC STAGE', title: '星光练习场', intro: '鼠标点击或按空格收集星光（支持 Esc 暂停 / M 静音 / F 全屏）。',
   loading: '正在加载资源…', loadFailed: '资源加载失败，请检查网络后重试。', retryLoad: '重试加载',
-  start: '开始游戏', score: '星光', best: '最高纪录', pause: '暂停', paused: '歇一小会', resume: '继续游戏',
+  start: '开始游戏', score: '星光', best: '最高纪录', pause: '暂停', paused: '游戏已暂停', resume: '继续游戏',
+  restart: '重新开始', home: '返回首页', settings: '设置', closeSettings: '完成',
+  bgm: '背景音乐', sfx: '游戏音效', keyHints: '快捷键：Space 收集 · Esc/P 暂停 · R 重开 · M 静音 · F 全屏',
   mute: '静音', unmute: '开启声音', fullscreen: '全屏切换',
   reviveTitle: '再收集一些？', reviveHint: '试玩：模拟激励视频，再获得一次机会。',
   revive: '复活', finish: '结束本局', gameover: '闪耀的一局', retry: '再玩一次', busy: '准备中…',
 };
+
+interface AudioPrefs {
+  readonly muted: boolean;
+  readonly bgmMuted: boolean;
+  readonly sfxMuted: boolean;
+}
+const isAudioPrefs = (val: unknown): val is AudioPrefs =>
+  typeof val === 'object' && val !== null
+  && typeof (val as AudioPrefs).muted === 'boolean'
+  && typeof (val as AudioPrefs).bgmMuted === 'boolean'
+  && typeof (val as AudioPrefs).sfxMuted === 'boolean';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game-canvas');
 const ui = document.querySelector<HTMLDivElement>('#ui-root');
@@ -29,13 +42,25 @@ const audio = new AudioManager();
 const storage = new StorageManager({ namespace: 'template-pixi-ts', version: 1 });
 const isValidScore = (val: unknown): val is number => typeof val === 'number' && Number.isFinite(val) && val >= 0;
 let bestScore = storage.get('best-score', 0, isValidScore);
+const savedPrefs = storage.get<AudioPrefs>('audio-prefs', { muted: false, bgmMuted: false, sfxMuted: false }, isAudioPrefs);
+audio.setMuted(savedPrefs.muted);
+audio.setBgmMuted(savedPrefs.bgmMuted);
+audio.setSfxMuted(savedPrefs.sfxMuted);
+
+function persistAudioPrefs(): void {
+  storage.set<AudioPrefs>('audio-prefs', {
+    muted: audio.isMuted,
+    bgmMuted: audio.isBgmMuted,
+    sfxMuted: audio.isSfxMuted,
+  });
+}
 
 // 装配 PC 门户适配器（兼容 CloudArcade ca_api 与外框 postMessage，单机运行自动回退到本地模拟）
 const platform = new PortalPlatformAdapter({
   platform: import.meta.env.VITE_PLATFORM ?? 'rosgames',
   dictionary,
   handlers: {
-    onMuteChange: (muted) => { audio.setMuted(muted); renderMuteButton(); },
+    onMuteChange: (muted) => { audio.setMuted(muted); persistAudioPrefs(); renderMuteButton(); },
     onPause: () => pause('portal'),
     onResume: () => resume(),
   },
@@ -45,6 +70,7 @@ const t = (key: keyof typeof dictionary): string => platform.translate(key);
 
 let busy = false;
 let booting = true;
+let settingsOpen = false;
 let disposed = false;
 let removeBridge = (): void => {};
 let pressContext = gsap.context(() => {});
@@ -60,10 +86,19 @@ function iconButton(action: string, label: string, symbol: IconName): string {
   return `<button type="button" class="button secondary icon-only" data-action="${action}" aria-label="${label}" title="${label}">${icon(symbol)}</button>`;
 }
 
-function topUtilityButtons(): string {
+function topUtilityButtons(includeSettings = false): string {
+  const settingsBtn = includeSettings ? iconButton('open-settings', t('settings'), 'settings') : '';
   const muteLabel = audio.isMuted ? t('unmute') : t('mute');
   const muteIcon = audio.isMuted ? 'mute' : 'volume';
-  return `${iconButton('mute', muteLabel, muteIcon)}${iconButton('fullscreen', t('fullscreen'), 'fullscreen')}`;
+  return `${settingsBtn}${iconButton('mute', muteLabel, muteIcon)}${iconButton('fullscreen', t('fullscreen'), 'fullscreen')}`;
+}
+
+function audioSwitchRows(): string {
+  const bgmOn = !audio.isMuted && !audio.isBgmMuted;
+  const sfxOn = !audio.isMuted && !audio.isSfxMuted;
+  const row = (action: string, label: string, symbol: IconName, on: boolean): string =>
+    `<div class="setting-row"><span class="setting-label">${icon(symbol)}${label}</span><button type="button" class="switch" role="switch" data-action="${action}" aria-label="${label}" aria-checked="${on}"><span class="knob"></span></button></div>`;
+  return `<div class="settings-list">${row('toggle-bgm', t('bgm'), 'music', bgmOn)}${row('toggle-sfx', t('sfx'), 'volume', sfxOn)}</div>`;
 }
 
 /** 首屏 0ms 立即挂载真实 Loading 进度条，彻底消除大图/音频解码期间的白屏等待。 */
@@ -110,14 +145,15 @@ function syncBestAndSubmit(score: number): void {
   void platform.submitScore(score);
 }
 
-/** 根据纯状态快照呈现五屏，同屏 HUD 仅局部更新数据节点，避免高频重建 DOM。 */
+/** 根据纯状态快照呈现标准页面（含独立 Settings 设置弹窗与三出口 Pause 暂停弹窗），同屏 HUD 局部增量更新。 */
 function render(): void {
   const state = session.snapshot();
-  const changed = root.dataset.screen !== state.screen;
-  if (state.screen === 'hud') platform.gameplayStart();
+  const activeScreen = settingsOpen && state.screen === 'start' ? 'settings' : state.screen;
+  const changed = root.dataset.screen !== activeScreen;
+  if (activeScreen === 'hud') platform.gameplayStart();
   else platform.gameplayStop();
 
-  if (!changed && state.screen === 'hud') {
+  if (!changed && activeScreen === 'hud') {
     const scoreNode = root.querySelector<HTMLElement>('[data-bind="score"]');
     if (scoreNode) scoreNode.textContent = String(state.score);
     if (state.score > 0) root.querySelector('.ftue')?.remove();
@@ -129,29 +165,54 @@ function render(): void {
     }
     return;
   }
-  root.dataset.screen = state.screen;
+  root.dataset.screen = activeScreen;
   pressContext.revert();
   const panel = (title: string, body: string): string => `<section class="screen"><div class="panel"><div class="eyebrow">${t('brand')}</div><h1>${title}</h1>${body}</div></section>`;
-  if (state.screen === 'start') {
-    root.innerHTML = `<div class="start-shell"><div class="hud hud-end"><div class="hud-tools">${topUtilityButtons()}</div></div><div class="panel"><div class="eyebrow">${t('brand')}</div><h1>${t('title')}</h1><p>${t('intro')}</p><div class="record-pill">${t('best')} <span class="number">${bestScore}</span></div><div>${button('start', t('start'), 'play', 'cta')}</div></div></div>`;
+  if (activeScreen === 'start') {
+    root.innerHTML = `<div class="start-shell"><div class="hud hud-end"><div class="hud-tools">${topUtilityButtons(true)}</div></div><div class="panel"><div class="eyebrow">${t('brand')}</div><h1>${t('title')}</h1><p>${t('intro')}</p><div class="record-pill">${t('best')} <span class="number">${bestScore}</span></div><div>${button('start', t('start'), 'play', 'cta')}</div></div></div>`;
   }
-  if (state.screen === 'hud') {
+  if (activeScreen === 'settings') {
+    root.innerHTML = panel(
+      t('settings'),
+      `${audioSwitchRows()}<div class="key-hints">${t('keyHints')}</div><div class="actions">${button('fullscreen', t('fullscreen'), 'fullscreen', 'secondary')}${button('close-settings', t('closeSettings'))}</div>`,
+    );
+  }
+  if (activeScreen === 'hud') {
     root.innerHTML = `<div class="hud"><div class="metric">${t('score')} <span class="number" data-bind="score" aria-live="polite">${state.score}</span></div><div class="hud-tools">${topUtilityButtons()}${button('pause', t('pause'), 'pause')}</div></div>${state.score === 0 ? '<div class="ftue" aria-hidden="true"></div>' : ''}`;
   }
-  if (state.screen === 'pause') root.innerHTML = panel(t('paused'), button('resume', t('resume'), 'play'));
-  if (state.screen === 'revive') root.innerHTML = panel(t('reviveTitle'), `<p>${t('reviveHint')}</p><div class="actions">${button('revive', busy ? t('busy') : t('revive'), 'play')}${button('finish', t('finish'), undefined, 'secondary')}</div>`);
-  if (state.screen === 'gameover') root.innerHTML = panel(t('gameover'), `<p>${t('score')} <span class="number">${state.score}</span></p><p class="best">${t('best')} ${bestScore}</p>${button('start', t('retry'), 'retry', 'cta')}`);
-  app.setPaused(state.screen !== 'hud');
-  if (changed && state.screen !== 'hud') root.querySelector<HTMLButtonElement>('button[data-action="start"], button[data-action="resume"], button[data-action="revive"]')?.focus({ preventScroll: true });
+  if (activeScreen === 'pause') {
+    root.innerHTML = panel(
+      t('paused'),
+      `${audioSwitchRows()}<div class="actions">${button('resume', t('resume'), 'play')}${button('restart', t('restart'), 'retry', 'secondary')}${button('home', t('home'), 'home', 'secondary')}</div>`,
+    );
+  }
+  if (activeScreen === 'revive') root.innerHTML = panel(t('reviveTitle'), `<p>${t('reviveHint')}</p><div class="actions">${button('revive', busy ? t('busy') : t('revive'), 'play')}${button('finish', t('finish'), undefined, 'secondary')}</div>`);
+  if (activeScreen === 'gameover') {
+    root.innerHTML = panel(
+      t('gameover'),
+      `<p>${t('score')} <span class="number">${state.score}</span></p><p class="best">${t('best')} ${bestScore}</p><div class="actions">${button('start', t('retry'), 'retry', 'cta')}${button('home', t('home'), 'home', 'secondary')}</div>`,
+    );
+  }
+  app.setPaused(activeScreen !== 'hud');
+  if (changed && activeScreen !== 'hud') {
+    root.querySelector<HTMLButtonElement>('button[data-action="start"], button[data-action="close-settings"], button[data-action="resume"], button[data-action="revive"]')?.focus({ preventScroll: true });
+  }
 }
 
 function start(seed = 1): void {
   if (disposed || busy || booting) return;
+  settingsOpen = false;
   void audio.unlock();
   session.start(seed);
   platform.track('game_start', { seed });
   render();
   canvas?.focus({ preventScroll: true });
+}
+function goHome(): void {
+  if (disposed || busy || booting) return;
+  settingsOpen = false;
+  session.home();
+  render();
 }
 function pause(reason = 'user'): void {
   if (session.snapshot().screen !== 'hud') return;
@@ -168,7 +229,16 @@ function resume(): void {
 }
 function toggleMute(): void {
   audio.setMuted(!audio.isMuted);
-  renderMuteButton();
+  persistAudioPrefs();
+  if (root.dataset.screen === 'settings' || root.dataset.screen === 'pause') render();
+  else renderMuteButton();
+}
+function toggleChannel(channel: 'bgm' | 'sfx'): void {
+  if (audio.isMuted) audio.setMuted(false);
+  if (channel === 'bgm') audio.setBgmMuted(!audio.isBgmMuted);
+  else audio.setSfxMuted(!audio.isSfxMuted);
+  persistAudioPrefs();
+  render();
 }
 function tap(): void {
   if (!session.tap()) return;
@@ -207,7 +277,13 @@ const click = (event: MouseEvent): void => {
   if (!target || target.disabled) return;
   switch (target.dataset.action) {
     case 'retry-load': void boot(); break;
+    case 'open-settings': settingsOpen = true; render(); break;
+    case 'close-settings': settingsOpen = false; render(); break;
+    case 'toggle-bgm': toggleChannel('bgm'); break;
+    case 'toggle-sfx': toggleChannel('sfx'); break;
     case 'start': start(); break;
+    case 'restart': start(session.snapshot().seed); break;
+    case 'home': goHome(); break;
     case 'pause': pause(); break;
     case 'resume': resume(); break;
     case 'mute': toggleMute(); break;
@@ -234,6 +310,10 @@ const onGlobalKeyDown = (event: KeyboardEvent): void => {
   const onFocusedButton = event.target instanceof HTMLButtonElement;
   const { code } = event;
   const screen = session.snapshot().screen;
+  if (settingsOpen && screen === 'start') {
+    if (code === 'Escape') { event.preventDefault(); settingsOpen = false; render(); }
+    return;
+  }
   if (code === 'KeyM') { toggleMute(); return; }
   if (code === 'KeyF') { void app.toggleFullscreen(); return; }
   if (screen === 'hud') {

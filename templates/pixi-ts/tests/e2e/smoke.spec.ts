@@ -28,9 +28,23 @@ test('six screens (loading -> start -> hud -> pause -> revive -> gameover), keyb
 
   await page.waitForFunction(() => window.__GAME_TEST__?.ready === true);
   await expect(page.locator('#ui-root')).toHaveAttribute('data-screen', 'start');
+  await expect(page.locator('button[data-action="open-settings"]')).toBeVisible();
   await expect(page.locator('button[data-action="mute"]')).toBeVisible();
   await expect(page.locator('button[data-action="fullscreen"]')).toBeVisible();
   await screenshot('01-start');
+
+  // 验证独立 Settings 设置弹窗（BGM / SFX 双通道独立开关）
+  await page.locator('button[data-action="open-settings"]').click();
+  await expect(page.locator('#ui-root')).toHaveAttribute('data-screen', 'settings');
+  const bgmSwitch = page.locator('button[data-action="toggle-bgm"]');
+  await expect(bgmSwitch).toHaveAttribute('aria-checked', 'true');
+  await bgmSwitch.click();
+  await expect(page.locator('button[data-action="toggle-bgm"]')).toHaveAttribute('aria-checked', 'false');
+  await screenshot('01b-settings');
+  await page.locator('button[data-action="toggle-bgm"]').click();
+  await page.getByRole('button', { name: '完成' }).click();
+  await expect(page.locator('#ui-root')).toHaveAttribute('data-screen', 'start');
+
   await page.getByRole('button', { name: '开始游戏' }).click();
   const canvas = page.locator('#game-canvas');
   await expect(canvas).toHaveJSProperty('clientWidth', page.viewportSize()?.width);
@@ -39,10 +53,20 @@ test('six screens (loading -> start -> hud -> pause -> revive -> gameover), keyb
   await expect.poll(() => page.evaluate(() => window.__GAME_TEST__?.getSnapshot().score)).toBe(1);
   await expect(page.locator('.ftue')).toHaveCount(0);
   await screenshot('02-hud');
+
+  // 验证完整版三出口 Pause 暂停页（含 BGM/SFX 开关 + 继续游戏 / 重新开始 / 返回首页）
   await page.getByRole('button', { name: '暂停', exact: true }).click();
   await expect(page.locator('#ui-root')).toHaveAttribute('data-screen', 'pause');
+  await expect(page.getByRole('button', { name: '重新开始' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '返回首页' })).toBeVisible();
   await screenshot('03-pause');
   expect(await page.evaluate(() => window.__GAME_TEST__?.getSnapshot().score)).toBe(1);
+  await page.getByRole('button', { name: '返回首页' }).click();
+  await expect(page.locator('#ui-root')).toHaveAttribute('data-screen', 'start');
+  await page.getByRole('button', { name: '开始游戏' }).click();
+  await canvas.click();
+  await expect.poll(() => page.evaluate(() => window.__GAME_TEST__?.getSnapshot().score)).toBe(1);
+  await page.getByRole('button', { name: '暂停', exact: true }).click();
   await page.getByRole('button', { name: '继续游戏' }).click();
   for (let hit = 1; hit < 10; hit += 1) await canvas.click();
   await expect(page.locator('#ui-root')).toHaveAttribute('data-screen', 'revive');

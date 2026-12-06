@@ -12,7 +12,7 @@
 ### Stage 1：策划与视觉契约（Step 01–03）
 读取 `pipeline/01-03_design_spec.md`、`skills/polish/game-design-theory.md`、`skills/polish/game-ui-ux.md`（涉及程序化多关/随机地图时加读 `skills/genres/procedural-level-design.md`，像素风项目加读 `skills/genres/pixel-art-assets.md`）。
 01 定义用户、单局循环与胜负；02 制定美术/UI 和资产契约；03 验证并交付 `_artifacts/01_GDD.md`、`_artifacts/02_ART_UI_SPEC.md`。
-必须包含明亮风 Design Tokens、「100% 视口全出血背景 + `1280×720` 安全区等比缩放」分离规范、标准六屏闭环（`Loading` 真实资源预加载进度页 → `Start` 开始首页 → `HUD` → `Pause` / `Revive` → `GameOver`）、前 5 秒无字 FTUE 引导、**透明 WebP 优先**资产替换契约（精灵/角色/道具统一使用带 Alpha 透明通道的 `.webp`，全出血底图使用 `.webp`，仅纯几何 UI 小图标用 `.svg`）。
+必须包含明亮风 Design Tokens、「100% 视口全出血背景 + `1280×720` 安全区等比缩放」分离规范、标准界面与弹窗闭环（`Loading` 真实资源预加载进度页 → `Start` 开始首页与 `Settings` 独立设置弹窗 → `HUD` → `Pause` 商业三出口暂停页［继续/重开/返回首页 + BGM/SFX 开关］/ `Revive` → `GameOver`）、前 5 秒无字 FTUE 引导、**透明 WebP 优先与 UI 分层出图**契约（可伸缩面板/按钮用 CSS Tokens，主标题 Logo、结算徽章及精灵/角色/道具统一使用带 Alpha 透明通道的 `.webp`，全出血底图使用 `.webp`，仅纯几何 UI 小图标用 `.svg`）。
 **[HUMAN GATE 1] STOP 等待人工确认**。记录确认者和时间，禁止自行推定批准。建项前工件可暂存 `apps/<slug>/_artifacts/`；脚手架保留已有工件。
 
 ### Stage 2：技术路由与建项（Step 04–06）

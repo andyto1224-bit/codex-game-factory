@@ -21,6 +21,12 @@ export class GameSession {
   }
   pause(): void { if (this.state.screen === 'hud') this.state.screen = 'pause'; }
   resume(): void { if (this.state.screen === 'pause') this.state.screen = 'hud'; }
+  /** 从暂停或结算退回开始首页，重置当局限时状态。 */
+  home(): void {
+    if (this.state.screen === 'pause' || this.state.screen === 'gameover' || this.state.screen === 'hud') {
+      this.state = { screen: 'start', score: 0, seed: this.state.seed, revived: false };
+    }
+  }
   /** rewarded 必须来自适配器的实际结果；取消或失败统一进入结算。 */
   revive(rewarded: boolean): void {
     if (this.state.screen !== 'revive') return;

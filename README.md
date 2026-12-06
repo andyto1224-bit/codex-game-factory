@@ -2,7 +2,7 @@
 
 **ROSGames 官方网站：[https://www.rosgames.com/](https://www.rosgames.com/)**
 
-代码仓库：[andyto1224-bit/codex-game-factory](https://github.com/andyto1224-bit/codex-game-factory) · 问题反馈：[GitHub Issues](https://github.com/andyto1224-bit/codex-game-factory/issues) · 当前封板版本：`v1.1.0`（初始基线：[`v1.0.0`](https://github.com/andyto1224-bit/codex-game-factory/tree/v1.0.0)）
+代码仓库：[andyto1224-bit/codex-game-factory](https://github.com/andyto1224-bit/codex-game-factory) · 问题反馈：[GitHub Issues](https://github.com/andyto1224-bit/codex-game-factory/issues) · 当前封板版本：`v1.2.0`（初始基线：[`v1.0.0`](https://github.com/andyto1224-bit/codex-game-factory/tree/v1.0.0)）
 
 面向 PC 网页游戏门户（ROSGames / CloudArcade，16:9 横屏优先并兼容移动端）的 pnpm Monorepo 工厂母体：共享 TypeScript 内核、PixiJS v8 薄壳、四阶段人审协议及跨平台 Node ESM 工具链。
 
@@ -19,7 +19,7 @@
 | 贡献与版本维护 | [CONTRIBUTING.md](CONTRIBUTING.md) | 本地验证、注释规范、标签与发布边界 |
 | 初始验收证据 | [VALIDATION.md](VALIDATION.md) | v1.0.0 母体的实际运行记录 |
 
-已实现：`@factory/game-core` 七个公共模块（事件、音频 SFX/BGM、存储、对象池、确定性 RNG、键鼠输入、门户/模拟平台适配器）、`pixi-ts` 16:9 横屏薄壳模板（内置 `VfxManager` 通用 GPU 手感底座 + `PixelFxBridge` 双路画风特效适配）、六屏完整闭环示例（含 `Loading` 真实进度预加载与商业化 `Start` 开始首页）、Vitest/Playwright、建项/资产/审计/本地静态打包脚本及 CloudArcade 对接指南。其他三条引擎路线目前只有决策规范；真实第三方广告网络结算、远端自动上传和账号后端由具体游戏或门户插件接入。当前仓库尚未指定开源许可证；使用许可由维护者另行明确。
+已实现：`@factory/game-core` 七个公共模块（事件、音频 SFX/BGM、存储、对象池、确定性 RNG、键鼠输入、门户/模拟平台适配器）、`pixi-ts` 16:9 横屏薄壳模板（内置 `VfxManager` 通用 GPU 手感底座 + `PixelFxBridge` 双路画风特效适配）、完整商业界面闭环示例（含 `Loading` 真实进度预加载、`Start` 开始首页、`Settings` 独立设置弹窗、三出口 `Pause` 暂停页、`Revive` 与 `GameOver`）、Vitest/Playwright、建项/资产/审计/本地静态打包脚本及 CloudArcade 对接指南。其他三条引擎路线目前只有决策规范；真实第三方广告网络结算、远端自动上传和账号后端由具体游戏或门户插件接入。当前仓库尚未指定开源许可证；使用许可由维护者另行明确。
 
 ## 环境与安装
 
@@ -70,7 +70,7 @@ pnpm --filter @factory/star-demo run dev
 
 工件保存在 `apps/<slug>/_artifacts/`；进度写入 `STATUS.md`。每次游戏会话只执行一个阶段；门禁的人工批准必须真实记录。具体执行步骤以根协议和对应 `pipeline/` 手册为准。
 
-模板示例为确定性的点击收集器，用来验证六屏闭环（Loading 真实进度预加载 → Start 开始首页 → HUD → Pause / Revive → GameOver）、输入、音频和生命周期；不等于完整 puzzle/roguelike。正式项目的随机玩法须按规范补充 1000 局完整 Monte Carlo。示例动作状态采用确定性边界断言，内核另验证 1000 seeds 的 RNG 重放。
+模板示例为确定性的点击收集器，用来验证商业界面闭环（Loading 真实进度预加载 → Start 开始首页 / Settings 设置弹窗 → HUD → 三出口 Pause / Revive → GameOver）、输入、音频偏好持久化和生命周期；不等于完整 puzzle/roguelike。正式项目的随机玩法须按规范补充 1000 局完整 Monte Carlo。示例动作状态采用确定性边界断言，内核另验证 1000 seeds 的 RNG 重放。
 
 ## 资产契约
 
@@ -97,7 +97,7 @@ pnpm --filter @factory/template-pixi-ts run build
 pnpm --filter @factory/template-pixi-ts run test:production
 ```
 
-项目可用 `pnpm --filter @factory/<slug> run test:e2e` 和构建后的 `run test:production`。桌面与移动 Chromium 测试真实画布输入、六屏流程（Loading → Start → HUD → Pause → Revive → GameOver）、复活、重开和多比例 resize，关键帧写入项目 `_artifacts/_screenshots/`。生产检查用纯 Node 静态服务器在 `/factory-check/` 子路径验证实际 dist、真实输入、资源无 404 及调试接口不存在。TestBridge 仅在 dev/test 中可用，生产静态审计要求其字符串完全剔除。初次安装浏览器需要网络。
+项目可用 `pnpm --filter @factory/<slug> run test:e2e` 和构建后的 `run test:production`。桌面与移动 Chromium 测试真实画布输入、完整界面流程（Loading → Start → Settings → HUD → Pause → Revive → GameOver）、音频开关持久化、复活、重开/回首页和多比例 resize，关键帧写入项目 `_artifacts/_screenshots/`。生产检查用纯 Node 静态服务器在 `/factory-check/` 子路径验证实际 dist、真实输入、资源无 404 及调试接口不存在。TestBridge 仅在 dev/test 中可用，生产静态审计要求其字符串完全剔除。初次安装浏览器需要网络。
 
 ## 审计与静态产物
 

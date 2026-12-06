@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 纯逻辑 | `src/gameplay/state/` | 输入命令、确定性状态机、可序列化快照；不引用 DOM、引擎、存储或音频 |
 | 场景表现 | `src/gameplay/`、`src/core/` | Pixi 显示对象、资源预加载、通用 GPU 手感特效底座（`core/vfx/`）、尺寸适配、场景进出 |
-| DOM UI | `src/ui/`、`src/main.ts` | 六屏界面（Loading 真实进度预加载 + Start 开始首页 + HUD/Pause/Revive/GameOver）、按钮、输入分发、视觉反馈；状态判断调用逻辑层 |
+| DOM UI | `src/ui/`、`src/main.ts` | 标准界面闭环（Loading 真实进度预加载 + Start 开始首页 + Settings 设置弹窗 + HUD + 三出口 Pause/Revive/GameOver）、按钮、音频偏好持久化、输入分发、视觉反馈；状态判断调用逻辑层 |
 | 平台服务 | `@factory/game-core` | 事件、音频、存储、对象池、RNG、广告/埋点/i18n 接口 |
 
 示例数据流：用户点击 → `GameSession.tap()` → 新快照 → DOM HUD 更新与 Pixi/音效反馈。广告结果通过 `IPlatformAdapter` 返回，只有 `rewarded: true` 才调用业务复活。TestBridge 复用这些正常命令入口，不提供可写内部对象。
@@ -119,6 +119,6 @@ GameApp 每帧传入的 dt 最大 0.05 秒；这不是物理固定步长求解�
 
 TestBridge 只在 `DEV || MODE === 'test'` 的条件分支中挂载。`getSnapshot()` 返回独立快照；生产构建审计要求无调试字符串，生产浏览器检查进一步确认全局接口不存在。
 
-Vitest 覆盖内核、状态边界和场景生命周期；Playwright 覆盖桌面/移动五屏、真实输入和窄屏。`test:production` 用真实 dist 在子路径检查资源与调试接口。审计只测静态规则和文件字节，不提供真实设备的帧率、GPU 或内存保证。
+Vitest 覆盖内核、状态边界和场景生命周期；Playwright 覆盖桌面/移动全界面与设置/暂停弹窗、真实输入和多比例缩放。`test:production` 用真实 dist 在子路径检查资源与调试接口。审计只测静态规则和文件字节，不提供真实设备的帧率、GPU 或内存保证。
 
 正式游戏须另行完成 GDD 指标、两个人审门禁、随机玩法 1000 局完整模拟或动作边界测试、真机性能及目标平台验收。

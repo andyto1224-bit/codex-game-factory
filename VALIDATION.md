@@ -1,7 +1,17 @@
 # 母体仓库验收记录
 
-日期：2026-11-23（Asia/Shanghai）。工作目录：`D:/Codex-Game-Development-bot`。
+日期：2026-12-07（Asia/Shanghai）。工作目录：`D:/Codex-Game-Development-bot`。
 环境：Windows / Node.js v25.2.1 / pnpm 11.25.0。
+
+## 设置弹窗、商业三出口暂停页与 UI 分层出图契约升级验收（v1.2.0 · 2026-12-07）
+
+1. **模板功能与协议规范同步**：
+   - `templates/pixi-ts` 新增独立 **`Settings` 设置弹窗**（由 `Start` 顶栏齿轮按钮唤起，含通过 `StorageManager` 持久化的独立背景音乐 BGM / 游戏音效 SFX 拨动开关、全屏切换、PC 快捷键提示及 `Esc` 关闭）、升级 **`Pause` 商业三出口暂停页**（BGM/SFX 快捷开关 + 继续游戏 / 重新开始 / 返回首页三动作按钮）、为 `GameSession` 新增确定性 `home()` 状态转换并在 `GameOver` 补齐「返回首页」次按钮，所有遮罩弹窗支持全出血半透明压暗背板。
+   - 同步更新 `AGENTS.md`、`pipeline/01-03_design_spec.md`、`pipeline/09-11_qa_perf_deploy.md`、`skills/polish/game-ui-ux.md`、`skills/foundation/qa-and-perf.md`、`docs/ARCHITECTURE.md` 与 `README.md`，明确要求 Stage 1 在 `02_ART_UI_SPEC.md` 输出 **UI 分层出图清单**（通用面板/按钮/开关走 CSS Tokens，主标题 `title_logo.webp`、结算徽章及玩法精灵统一走 `@2x` Alpha 透明通道 `.webp`）。
+2. **自动化测试、体积审计与关键帧核验**：
+   - `typecheck` 通过；单元测试 **19/19 通过**（`@factory/game-core` 12 项 + `@factory/template-pixi-ts` 7 项，含新增 `home()` 会话边界断言）；工具集成测试 `test:tools` **4/4 通过**。
+   - 生产构建与 `node scripts/audit-perf.mjs --project templates/pixi-ts` 通过：17 个 dist 文件，JS 原始总量 **723173 bytes**，总产物 **778650 bytes**，违规数 **0**，生产包无 `__GAME_TEST__`。
+   - `test:e2e`（Desktop Chromium + Pixel 7 移动模拟）**2/2 通过**，新增 `01b-settings.png` 设置弹窗开关切换与 `aria-checked` 持久化断言及 `03-pause.png` 三出口暂停页断言，已人工核验截图无文字重叠、无裁切；`/factory-check/` 子路径生产包验证 `test:production` 通过；`node scripts/export-review.mjs` 已重新生成 `review.txt`。
 
 ## PC 门户优先（ROSGames / CloudArcade 16:9 横屏）升级验收（2026-11-23）
 
