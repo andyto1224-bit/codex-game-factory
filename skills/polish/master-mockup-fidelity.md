@@ -32,3 +32,7 @@
 
 7. **Stage 3c / Stage 4 强制执行 `scripts/compare-mockup.mjs` 洋葱皮叠图门禁**
    - 组装完成后对核心页面运行 `node scripts/compare-mockup.mjs --app <slug> --mockup <母图> --actual <实机截图>`，读取输出的 `*-compare.png`（母图｜50% 洋葱皮｜差异热力图）与 `worstRegions` 九宫格定位，循环校准直至静态版式轮廓重合。
+
+8. **UI 设计文档自包含执行铁律（指令必须写进项目的 `02_ART_UI_SPEC.md` / `02A_CODEX_UI_DESIGN.md`）**
+   - 凡在 Stage 1 生成项目的 `_artifacts/02_ART_UI_SPEC.md` 或独立交给 Codex 执行的 `_artifacts/02A_CODEX_UI_DESIGN.md` 时，**必须在文档内原样嵌入 `pipeline/01-03_design_spec.md` 中的「Codex 出图、自动定寸与 1:1 还原强制执行指令」章节（将 `<slug>` 替换为实际项目名）**。
+   - 确保即便把该 UI 设计文档单独发给 Codex 独立执行（不额外阅读其他文件），文档自身也明确强制 Codex 调用 `fit-asset.mjs`、`verify-assets.mjs` 与 `compare-mockup.mjs` 三道终端命令，未清零 `violations` 严禁结束任务。

@@ -188,3 +188,43 @@ flowchart LR
    node scripts/compare-mockup.mjs --app <slug> --mockup visual/phase-a-en/webp/P2_start.webp --actual _artifacts/_screenshots/chromium/01-start.png
    ```
    自动输出 `*-onion.png`（50% 半透明叠图 + 九宫格坐标线）、`*-compare.png`（左：母图｜中：洋葱皮｜右：差异热力图）与 `worstRegions` 九宫格偏差定位，Codex 必须读图修正直至静态版式轮廓重合。
+
+---
+
+## 六、UI 设计文档内嵌「Codex 强制执行指令块」标准模板
+
+在 Stage 1 编写项目的 `_artifacts/02_ART_UI_SPEC.md`（或单独交给 Codex 独立执行的 `_artifacts/02A_CODEX_UI_DESIGN.md` 任务书）时，**必须将以下章节直接写进该 UI 设计文档内部**（把 `<slug>` 替换为项目目录名）。这样无论把 UI 文档交给哪个 Codex 会话独立执行，文档本身就会锁死工具调用与验收门禁：
+
+```markdown
+## Codex 出图、自动定寸与 1:1 还原强制执行指令（Codex 必读并严格按序执行）
+
+> 所有终端命令均在仓库根目录运行；未跑通下方第 3、4 步硬门禁（退出码必须为 0 且 `violations` 为空）前，严禁停止任务交单。
+
+1. **阶段门禁（严禁未看定稿母图就提前写死切片表）**
+   - **Phase A**：先生成 `2560×1440` `P0` 空镜全出血底图（顶部与四角 HUD 区域强制留低对比净空区），再以同一张定稿 `P0` 为底合成 `P1..Pn` 整页母图，停下等待人工确认。
+   - **Phase A.5（母图逐页三分类清点）**：Phase A 定稿后，逐页扫描全部视觉零件并 100% 归入 `CSS 四层立体容器` / `src/ui/icons.ts 纯单色线性 SVG` / `apps/<slug>/assets.manifest.json 彩色透明 WebP`（含一切双色以上彩色图标、花环角花、地图底图、完整主视觉、棋子与能量槽底座；对称装饰只出左半张，右半张 CSS `scaleX(-1)` 复用）。在 `assets.manifest.json` 中显式填明 `textureScale`（如 `2`）或精确 `sourceWidth` / `sourceHeight`，以此 JSON 作为唯一施工账本。
+
+2. **Phase B 原图定寸（禁止拿 1024×1024 模型原图直接改名交差，禁止非等比硬拉变形）**
+   - AI 模型原生大图暂存至 `apps/<slug>/visual/raw/` 后，统一调用工厂脚本完成四边泛洪抠底（保护闭合描边内眼白/高光）、等比居中留 `8%` 透明安全边并输出精确目标像素 `.webp`：
+     ```bash
+     # 单张按清单 ID 自动读取目标像素尺寸与 public/assets/ 输出路径
+     node scripts/fit-asset.mjs --app <slug> --id <assetId> --in visual/raw/<rawFile> --remove-bg corner
+
+     # 同组多皮肤 / 多状态节点 / 角色多表情（共享联合包围盒，确保叠图 100% 逐像素对位）
+     node scripts/fit-asset.mjs --app <slug> --group visual/raw/<group>.json
+     ```
+
+3. **Phase B 交付二进制硬体检（不过关禁止结束会话）**
+   - 全部素材落盘后立即运行：
+     ```bash
+     node scripts/verify-assets.mjs --app <slug>
+     ```
+   - 必须满足输出 `"violations": []` 且退出码为 `0`（零漏项、零孤儿文件、零白盒占位残留、物理像素 1px 不差、真 RGBA Alpha 透明无白底/假棋盘格、四周无贴边一刀切裁边）。凡有报错必须在当前会话当场补齐或重切至清零。
+
+4. **Phase C 代码组装与母图 1:1 洋葱皮叠图校准**
+   - 按 `2560×1440` 母图像素框严格 `÷ 2` 写入 `1280×720` 安全区样式，规则面板写满四层立体 CSS + `paint-order: stroke fill` 双层硬描边圆体字；跑出 Playwright `1280×720` 实机截图后立即运行：
+     ```bash
+     node scripts/compare-mockup.mjs --app <slug> --mockup visual/phase-a-en/webp/P2_start.webp --actual _artifacts/_screenshots/chromium/01-start.png
+     ```
+   - 必须读取 `_artifacts/_screenshots/mockup-diff/*-compare.png`（母图｜50% 洋葱皮｜差异热力图）与 `worstRegions` 九宫格报告，循环修正偏移坐标、缩水字号或缺失贴图直至静态版式轮廓重合。
+```

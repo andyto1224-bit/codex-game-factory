@@ -19,15 +19,28 @@
 数值验收（目标胜率、局长、种子集合）：
 待确认项 / HUMAN GATE 1 确认记录：
 ```
-输出 `_artifacts/02_ART_UI_SPEC.md` 模板：
+输出 `_artifacts/02_ART_UI_SPEC.md` 模板（若另拆分独立 `02A_CODEX_UI_DESIGN.md` 任务书交给 Codex 单独执行，**必须同样原样嵌入下方「Codex 出图与 1:1 还原强制执行指令」章节**，并将 `<slug>` 替换为当前项目名）：
 ```md
 # ART / UI SPEC
-明亮 Design Tokens（背景、面板、主色、强调、文字、圆角、阴影）：
-视口适配标准（100% 视口全出血背景 cover 零黑边 + 1280×720 安全区 Canvas/DOM 同步等比缩放）：
-Loading（0%→100% 真实预加载进度与失败重试）/ Start（含最高纪录、主标题视觉与设置入口的开始首页）/ Settings（BGM 与 SFX 独立开关持久化、全屏切换、快捷键提示弹窗）/ HUD / Pause（BGM 与 SFX 开关 + 继续游戏 / 重新开始 / 返回首页三出口弹窗）/ Revive / GameOver（结算 + 再来一局 / 返回首页）界面布局：
+明亮 Design Tokens（背景、面板、四层立体边框/内圈/唇边/高光、主色、强调、圆体字双层硬描边参数）：
+视口适配标准（100% 视口全出血背景 cover 零黑边 + 1280×720 安全区 Canvas/DOM 同步等比缩放；P0 底图锁定四角 HUD 净空区）：
+Loading（0%→100% 真实预加载进度与失败重试）/ Start（含最高纪录、主标题视觉与设置入口的开始首页）/ Settings（BGM 与 SFX 独立开关持久化、全屏切换、快捷键提示弹窗）/ HUD / Pause（BGM 与 SFX 开关 + 继续游戏 / 重新开始 / 返回首页三出口弹窗）/ Revive / GameOver（结算 + 再来一局 / 返回首页）界面布局与 2560×1440 ÷ 2 精确像素坐标表：
 HUD 信息（最多三组）/ 无字 FTUE：
-UI 分层出图清单与母图 1:1 坐标表（若采用 Phase A 母图工作流，须在母图定稿后逐页扫描全部视觉零件做三分类清点［CSS / 纯单色 SVG / 彩色透明 WebP］一次性锁死 assets.manifest.json 账本，显式标注 textureScale 或 sourceWidth/sourceHeight 物理像素，杜绝提前拍板漏列彩色图标/花环角花/底图；按 2560×1440 母图 ÷ 2 精确列出 1280×720 区块 x/y/w/h；P0 背景锁定四角 HUD 净空区）：
-替换契约（透明 WebP 优先标准：精灵带 Alpha 透明通道 .webp、底图全出血 .webp；ManifestLoader 锁定逻辑宽高并启用 Mipmap，覆盖 @2x 正式图后零代码改动且 1080p/2K 全屏不失真）：
+UI 分层出图清单（Phase A 母图定稿后逐页扫描全部视觉零件做三分类清点［CSS 四层立体容器 / icons.ts 纯单色线性 SVG / assets.manifest.json 彩色透明 WebP］，严禁提前拍板漏列彩色图标/花环角花/地图底图，高质感棋子/能量槽底座/完整主视觉严禁降级为代码线框；每项列出 id、相对 .webp 路径、逻辑 width/height、textureScale 或 sourceWidth/sourceHeight 物理像素、bleed、allowEdgeBleed、scaleMode、anchor、用途）：
 音效 / 动效 / reduced-motion：
+
+## Codex 出图、自动定寸与 1:1 还原强制执行指令（Codex 必读并严格按序执行）
+1. **严禁提前封死切片表**：先产出 `2560×1440` `P0` 空镜底图（四角留净空）并以同一 `P0` 合成各页母图；待人工确认 Phase A 母图后，逐页清点全部彩色图标、花环角花、主视觉、棋子与底座一次性写入 `apps/<slug>/assets.manifest.json`（必填 `textureScale` 或 `sourceWidth`/`sourceHeight`），以此 JSON 为唯一施工账本。
+2. **生图与像素定寸强制解耦（禁止把 1024×1024 模型原图直接改名交差或非等比硬拉）**：AI 原图暂存 `apps/<slug>/visual/raw/` 后，必须在仓库根目录调用工厂定寸脚本输出精确像素 `.webp`：
+   - 单张自动泛洪抠底（保闭合描边内白色高光）+ 等比居中留 8% 透明安全边：
+     `node scripts/fit-asset.mjs --app <slug> --id <assetId> --in visual/raw/<rawFile> --remove-bg corner`
+   - 同组多皮肤 / 多状态底座 / 角色多表情（共享联合包围盒，保证叠图 100% 逐像素对位）：
+     `node scripts/fit-asset.mjs --app <slug> --group visual/raw/<group>.json`
+3. **素材交付二进制硬门禁（未跑通禁止停止任务交单）**：全部素材写入 `public/assets/` 后，必须在仓库根目录执行：
+   `node scripts/verify-assets.mjs --app <slug>`
+   必须确保输出 `"violations": []` 且退出码为 `0`（零缺文件、零未登记孤儿文件、零白盒占位残留、物理像素 1px 不差、真 RGBA Alpha 透明无白底/假棋盘格、无贴边裁切）。若有任一违规，必须在当前会话内当场补图或用 `fit-asset.mjs` 重切直至清零。
+4. **代码组装后母图 1:1 洋葱皮叠图门禁**：按 `2560×1440` 母图像素框 `÷ 2` 组装界面并跑出 `1280×720` Playwright 截图后，必须在仓库根目录执行：
+   `node scripts/compare-mockup.mjs --app <slug> --mockup <母图路径> --actual <实机截图路径>`（或 `--pairs visual/mockup-pairs.json`）
+   直接读取生成的 `_artifacts/_screenshots/mockup-diff/*-compare.png`（母图｜50% 洋葱皮｜差异热力图）与 `worstRegions` 九宫格报告，将错位坐标、缩水字号或降级线框校准至与母图版式轮廓重合后方可结项。
 ```
 **[HUMAN GATE 1] STOP 等待人工确认**，不建玩法、不跨到 Stage 2。
