@@ -23,13 +23,13 @@
 ### Stage 3：逻辑、白盒与手感打磨（Step 07–08）
 读取 `pipeline/07-08_dev_and_juice.md`。
 Step 3a / 07：编写 `src/gameplay/state/` 纯 TS 逻辑和 Vitest 测试；策略/随机类使用固定种子跑 1000 局 Monte Carlo，动作/物理类运行确定性边界断言，输出指标与失败种子。
-Step 3b / 08a：运行 `node scripts/gen-placeholder-assets.mjs --app <slug>`，跑通白盒，接入 TestBridge。
+Step 3b / 08a：运行 `node scripts/gen-placeholder-assets.mjs --app <slug>` 与 `node scripts/verify-assets.mjs --app <slug> --mode whitebox`，跑通白盒，接入 TestBridge。
 **[HUMAN GATE 2] STOP 等待人工白盒试玩**。只有确认后才能继续；下一次会话仍属于 Stage 3，先读取确认和白盒状态，不进入 Stage 4。
-Step 3c / 08b：按 `skills/polish/game-feel.md`、`skills/polish/game-ui-ux.md` 与 `skills/polish/master-mockup-fidelity.md`，基于模板内置 `VfxManager`（及像素路 `PixelFxBridge`）完成双路 GPU 特效、挤压回弹、震屏/顿帧、音效与 UI 打磨，核查资产可替换；存在 Phase A 母图时必须运行 `node scripts/compare-mockup.mjs` 生成洋葱皮叠图与差异热力图，循环校准坐标、字号描边与切片直至与母图 1:1 贴合。
+Step 3c / 08b：按 `skills/polish/game-feel.md`、`skills/polish/game-ui-ux.md` 与 `skills/polish/master-mockup-fidelity.md`，基于模板内置 `VfxManager`（及像素路 `PixelFxBridge`）完成双路 GPU 特效、挤压回弹、震屏/顿帧、音效与 UI 打磨；正式素材通过 `node scripts/fit-asset.mjs` 等比留边/同组对位定寸后，**必须跑通 `node scripts/verify-assets.mjs --app <slug>`（零漏项、零孤儿文件、零占位残留、物理像素 1px 不差、真 Alpha 透明且无贴边裁切）**；存在 Phase A 母图时必须运行 `node scripts/compare-mockup.mjs` 生成洋葱皮叠图与差异热力图，循环校准坐标、字号描边与切片直至与母图 1:1 贴合。
 
 ### Stage 4：验收、审计与发布（Step 09–11）
 读取 `pipeline/09-11_qa_perf_deploy.md` 和前序全部工件。
-09 执行 `pnpm run typecheck`、`pnpm run test`、项目 Playwright E2E（默认 `1280×720` PC 横屏 + 移动兼容）及关键帧截图；10 执行 `node scripts/audit-perf.mjs --app <slug>`；11 执行 `node scripts/deploy-static.mjs --app <slug> --platform <rosgames|cloudarcade|mock|web|gd|gm|poki>`，对最终产物再审计并登记发布清单。
+09 执行 `pnpm run typecheck`、`pnpm run test`、项目 Playwright E2E（默认 `1280×720` PC 横屏 + 移动兼容）及关键帧截图；10 执行 `node scripts/verify-assets.mjs --app <slug>` 与 `node scripts/audit-perf.mjs --app <slug>`；11 执行 `node scripts/deploy-static.mjs --app <slug> --platform <rosgames|cloudarcade|mock|web|gd|gm|poki>`，对最终产物再审计并登记发布清单。
 部署脚本只打包本地静态产物，不自动上传外部平台。真实 SDK、账户、平台审核须在项目架构中明确。
 
 ## 6 条不可违背红线

@@ -38,6 +38,52 @@ node scripts/gen-placeholder-assets.mjs --project templates/pixi-ts
 
 输出位于项目 `public/assets/`，只创建缺失文件。显示“0 generated”通常是已有占位图或正式美术被正确保留。需要改变尺寸时先人工处理对应旧占位文件；正式替换保持路径、格式、尺寸、锚点与透明边界，重新构建即可。
 
+## fit-asset.mjs · 原图自动抠底、等比居中留边与精确像素定寸
+
+用于解决 AI 生图模型固定画幅（如 `1024×1024`）无法直出任意目标像素、直接缩放变形或贴边裁切的问题：
+
+```text
+# 按 assets.manifest.json 中的 id 自动读取目标像素尺寸（sourceWidth/sourceHeight 或 width * textureScale）与输出路径
+node scripts/fit-asset.mjs --app star-demo --id orb --in visual/raw/orb_1024.png --remove-bg corner
+
+# 同组多皮肤/多表情共享联合包围盒（Union Bounding Box）批量导出，保证叠图 100% 逐像素对位
+node scripts/fit-asset.mjs --app star-demo --group visual/raw/cores-group.json
+```
+
+| 参数 | 默认/要求 |
+| --- | --- |
+| `--app` / `--project` | 二选一，定位目标项目 |
+| `--id` | 推荐：直接传 `assets.manifest.json` 中的 `id`，自动推导目标像素宽高、`public/assets/...` 输出路径、`cover`/`contain` 模式及 `scaleMode` |
+| `--in` | 单张模式的源图片路径（支持 `.png` / `.webp` / `.jpg` / `.svg`） |
+| `--out` / `--width` / `--height` | 未传 `--id` 时必填，显式指定目标输出路径（`.webp` 或 `.png`）与精确像素尺寸 |
+| `--remove-bg` | 默认 `none`；可选 `corner`（从画布四边发起 BFS 泛洪抠底并做 1px 边缘柔化，自动兼容灰白双色假棋盘格且**绝不误删闭合描边内部的白色眼高光**）、`white`、`black` |
+| `--padding` | `contain` 模式四周强制预留的透明安全边距比例（`0–0.45`，默认 `0.08` 即四周各留 8% 纯透明边） |
+| `--group` | 批量同组对位配置 JSON（`{ padding?, removeBg?, items: [{ id, in }] }`），对同尺寸画布原图取联合包围盒与同一缩放倍率导出 |
+
+## verify-assets.mjs · 资产防漏、精确像素尺寸与真透明边硬门禁
+
+Codex 在交付素材前必须跑通此命令（退出码非 0 禁止停机交单），一次性消灭缺件与错寸返工：
+
+```text
+node scripts/verify-assets.mjs --app star-demo
+node scripts/verify-assets.mjs --app star-demo --mode whitebox
+```
+
+| 参数 | 默认/要求 |
+| --- | --- |
+| `--app` / `--project` | 二选一，定位目标项目 |
+| `--mode` | 默认 `production`（**强制拦截未替换的白盒占位图**）；白盒阶段传 `whitebox` 允许占位图通过 |
+| `--headers-only` | 默认 `false`（执行完整 RGBA 四角透明、防假棋盘格与防贴边裁切像素检查）；传 `true` 仅做纯 Node 二进制文件头极速校验 |
+| `--max-total-bytes` | `public/assets/` 资源总字节上限，默认 `8388608`（8 MiB） |
+
+逐项执行 6 道二进制与像素硬核验：
+1. **双向防漏检**：`assets.manifest.json` 登记项缺文件报错；`public/assets/` 下存在未登记孤儿文件同样报错（防止文件名拼写错位）；
+2. **零占位残留**：`production` 模式下精确识别并拦截未替换的白盒占位图；
+3. **像素宽高 1px 不差**：直接解析 RFC 9649 WebP（`VP8X` / `VP8L` / `VP8 `）与 PNG `IHDR` 二进制头，物理像素必须严格等于 `sourceWidth × sourceHeight` 或 `width * textureScale × height * textureScale`；
+4. **真 Alpha 透明与假透明底拦截**：非 `bleed` 位图头必须含 Alpha 标志位，且四角像素透明（揪出忘记抠底的白底图与灰白假棋盘格）；
+5. **防一刀切裁边与防空图**：非 `bleed`（且未设 `allowEdgeBleed: true`）精灵最外圈 `1px` 四边若超过 25% 不透明则判定为贴边裁切，提示用 `fit-asset.mjs` 重切；可见像素 `<0.4%` 判定为空白废图；
+6. **体积与 `≤4096px` 硬件上限校验**。
+
 ## audit-perf.mjs · 静态与体积审计
 
 ```text

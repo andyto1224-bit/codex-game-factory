@@ -12,6 +12,14 @@ export interface ManifestAssetEntry {
   /** 平滑风格默认 linear（自动启用 Mipmap 防小窗闪烁）；像素风可设为 nearest 保持全屏颗粒锐利。 */
   readonly scaleMode?: SCALE_MODE;
   readonly textureScale?: number;
+  /** 正式位图的目标物理像素宽度（可选；未填时按 width * (textureScale ?? 1) 校验）。 */
+  readonly sourceWidth?: number;
+  /** 正式位图的目标物理像素高度（可选；未填时按 height * (textureScale ?? 1) 校验）。 */
+  readonly sourceHeight?: number;
+  /** 单文件字节预算上限（可选，由 verify-assets.mjs 校验）。 */
+  readonly maxBytes?: number;
+  /** 是否允许主体贴靠画布边缘（如角花装饰、半身贴边立绘；默认 false 要求四周保留透明安全边距）。 */
+  readonly allowEdgeBleed?: boolean;
   /** 是否为 100% 视口全出血背景图（无圆角边框裁切，按 cover 铺满整个视口）。 */
   readonly bleed?: boolean;
   readonly color?: string;

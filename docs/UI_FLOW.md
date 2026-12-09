@@ -164,19 +164,26 @@ flowchart TB
 ```mermaid
 flowchart LR
     P0["1. 定稿 P0 空镜底图 (锁定四角 HUD 净空区)"] --> PhaseA["2. 基于同一 P0 合成各页 2560×1440 母图"]
-    PhaseA --> Measure["3. 量取母图像素框 ÷ 2 导出 1280×720 坐标表"]
-    Measure --> PhaseB["4. 同源抠切固定画布框 @2x 透明 .webp (禁自动裁边)"]
-    PhaseB --> Assemble["5. 四层立体 CSS + 厚描边圆体字 + Pixi 组装"]
-    Assemble --> Diff["6. 运行 compare-mockup.mjs 输出洋葱皮叠图与九宫格报告"]
-    Diff -- "存在双影错位 / 字号缩水 / 线框降级" --> Assemble
-    Diff -- "版式轮廓贴合达标" --> Pass["通过 Stage 3c / Stage 4 视觉验收"]
+    PhaseA --> Inventory["3. 逐页三分类清点锁死 assets.manifest.json 唯一账本"]
+    Inventory --> Fit["4. 原图经 fit-asset.mjs 泛洪抠底 + 等比留边/同组对位定寸"]
+    Fit --> Verify["5. 跑通 verify-assets.mjs 硬门禁 (零漏项/零错寸/真透明)"]
+    Verify --> Assemble["6. 母图 ÷ 2 坐标表 + 四层立体 CSS + Pixi 组装"]
+    Assemble --> Diff["7. 跑通 compare-mockup.mjs 洋葱皮叠图与九宫格校准"]
+    Diff -- "存在双影错位 / 字号缩水" --> Assemble
+    Diff -- "版式轮廓贴合达标" --> Pass["通过 Stage 3c / Stage 4 验收"]
 ```
 
-1. **严禁高质感美术件降级为简陋代码线框**：凡含玻璃折射、双层果冻高光、圆润倒角、宝石/金属光泽或背光放射层次的组件（首页完整主视觉徽章组合、玩法棋子/晶块贴图、技能/能量仪表空槽底座与高亮填充层、标题缎带头、模式卡主题插画），**一律输出 `@2x` Alpha 透明 `.webp` 贴图**，严禁用单薄 `Graphics` 多边形线框凑数。
-2. **`P0` 四角 HUD 净空与全页同底合成**：`P0` 空镜底图四角不得生成遮挡顶栏按钮的高饱和花藤/杂物；`P1..Pn` 母图必须直接以定稿 `P0` 为底合成，静态插画优先从定稿母图同源去字导出，杜绝二次盲抽画风漂移。
-3. **像素直除（`÷ 2`）坐标表与禁 Auto-Trim**：`2560×1440` 母图上的 `(x, y, w, h, border, radius, font-size)` 直接 `÷ 2` 写入 `1280×720` 安全区样式，色值直接吸取母图像素；切片锁定固定透明画布尺寸，同组皮肤/底座/表情叠图逐像素对齐，圆形工具钮内图标固定占圆钮直径 `52%–56%`。
-4. **CSS 四层立体结构与厚描边圆体字**：规则面板与胶囊按钮写满「粗外描边 + `inset` 暖金/亮色内圈与顶高光 + `0 Npx 0` 实心深色唇边 + 外投影」；大标题与主按钮字配置 `paint-order: stroke fill; -webkit-text-stroke` 双层硬描边。
-5. **自动化洋葱皮叠图比对门禁（`compare-mockup.mjs`）**：
+1. **母图定稿后再逐页清点，锁死 `assets.manifest.json` 唯一账本（杜绝漏图补单）**：严禁在 Phase A 母图定稿前写死切片表；母图确认后逐张清点全部零件归入 `CSS` / `纯单色 SVG` / `assets.manifest.json 彩色透明 WebP`（包含彩色 Dock 图标、丝带花环、面板角花、地图底图等），显式写明 `textureScale` 或 `sourceWidth`/`sourceHeight`。
+2. **严禁高质感美术件降级为简陋代码线框**：凡含玻璃折射、双层果冻高光、圆润倒角、宝石/金属光泽或背光放射层次的组件（首页完整主视觉徽章组合、玩法棋子/晶块贴图、技能/能量仪表空槽底座与高亮填充层、标题缎带头、模式卡主题插画），**一律输出 `@2x` Alpha 透明 `.webp` 贴图**，严禁用单薄 `Graphics` 多边形线框凑数。
+3. **`P0` 四角 HUD 净空与全页同底合成**：`P0` 空镜底图四角不得生成遮挡顶栏按钮的高饱和花藤/杂物；`P1..Pn` 母图必须直接以定稿 `P0` 为底合成，静态插画优先从定稿母图同源去字导出。
+4. **生图与像素定寸解耦（`fit-asset.mjs`）+ 二进制防漏错寸硬门禁（`verify-assets.mjs`）**：
+   ```text
+   node scripts/fit-asset.mjs --app <slug> --id <assetId> --in visual/raw/cutout.png --remove-bg corner
+   node scripts/verify-assets.mjs --app <slug>
+   ```
+   AI 原图统一经 `fit-asset.mjs` 泛洪去底、等比居中留 `8%` 透明边（同组皮肤/表情用 `--group` 共享联合包围盒逐像素对位）输出精确目标像素；交付前强制跑通 `verify-assets.mjs`，任何缺文件、孤儿文件、1px 尺寸误差、假棋盘格白底或贴边裁切都会直接报错阻断交单。
+5. **像素直除（`÷ 2`）坐标表、CSS 四层立体结构与洋葱皮叠图门禁（`compare-mockup.mjs`）**：
+   `2560×1440` 母图像素框直接 `÷ 2` 写入 `1280×720` 安全区，规则面板写满「粗外描边 + `inset` 亮内圈/顶高光 + `0 Npx 0` 实心唇边 + 外投影」与 `paint-order: stroke fill` 厚描边圆体字，最后运行：
    ```text
    node scripts/compare-mockup.mjs --app <slug> --mockup visual/phase-a-en/webp/P2_start.webp --actual _artifacts/_screenshots/chromium/01-start.png
    ```

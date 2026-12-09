@@ -2,7 +2,7 @@
 
 **ROSGames 官方网站：[https://www.rosgames.com/](https://www.rosgames.com/)**
 
-代码仓库：[andyto1224-bit/codex-game-factory](https://github.com/andyto1224-bit/codex-game-factory) · 问题反馈：[GitHub Issues](https://github.com/andyto1224-bit/codex-game-factory/issues) · 当前封板版本：`v1.3.0`（初始基线：[`v1.0.0`](https://github.com/andyto1224-bit/codex-game-factory/tree/v1.0.0)）
+代码仓库：[andyto1224-bit/codex-game-factory](https://github.com/andyto1224-bit/codex-game-factory) · 问题反馈：[GitHub Issues](https://github.com/andyto1224-bit/codex-game-factory/issues) · 当前封板版本：`v1.4.0`（初始基线：[`v1.0.0`](https://github.com/andyto1224-bit/codex-game-factory/tree/v1.0.0)）
 
 面向 PC 网页游戏门户（ROSGames / CloudArcade，16:9 横屏优先并兼容移动端）的 pnpm Monorepo 工厂母体：共享 TypeScript 内核、PixiJS v8 薄壳、四阶段人审协议及跨平台 Node ESM 工具链。
 
@@ -16,7 +16,7 @@
 | 页面全流程与 UI 出图（图文） | [页面流程指南](docs/UI_FLOW.md) | 7 大界面实机截图、状态流转图、母图 1:1 还原与分层出图清单 |
 | 模块职责与共享内核 API | [架构说明](docs/ARCHITECTURE.md) | 状态/渲染/UI 分层、生命周期、接口返回值 |
 | ROSGames / CloudArcade 对接 | [门户对接指南](docs/PORTAL_SDK.md) | 16:9 横屏打包上传、`ca_api` 与 `iframe` 消息桥代码 |
-| 自动化命令与排错 | [工具手册](docs/TOOLING.md) | 参数、母图叠图比对（`compare-mockup`）、预算、错误处理 |
+| 自动化命令与排错 | [工具手册](docs/TOOLING.md) | 资产抠底定寸（`fit-asset`）、防漏错寸硬门禁（`verify-assets`）、母图叠图比对（`compare-mockup`） |
 | 贡献与版本维护 | [CONTRIBUTING.md](CONTRIBUTING.md) | 本地验证、注释规范、标签与发布边界 |
 | 初始验收证据 | [VALIDATION.md](VALIDATION.md) | v1.0.0 母体的实际运行记录 |
 
@@ -118,7 +118,7 @@ flowchart LR
 }
 ```
 
-统一执行 **透明 WebP 优先标准**：位图资产默认登记为 `.webp`（精灵/道具/角色强制采用带 Alpha 透明通道的 `.webp`，全出血底图标记 `"bleed": true` 采用 `2560×1440` `.webp`，仅纯几何 UI 小图标用 `.svg`；工具链向下兼容 `.svg`/`.png`）。清单 `width` / `height` 定义在 `1280×720` 安全区内的**逻辑显示尺寸**（单张缩放后总像素严守 WebGL `≤4096px` 上限）。占位脚本纯 Node 零依赖自动生成带真实 Alpha 透明边界的 `.webp` 占位图，永不覆盖已有正式资源。正式美术推荐按逻辑尺寸的 **`@2x` 高清像素透明 WebP** 直接覆盖 `public/assets/` 同路径文件，由 `ManifestLoader` 自动锁定逻辑宽高并开启 Mipmap（像素风可配 `"scaleMode": "nearest"`），保证包体极小、`1280×720` 小窗不闪烁、`1080p/2K` 全屏不发虚且零代码修改生效。
+统一执行 **透明 WebP 优先与零返工定寸门禁标准**：位图资产默认登记为 `.webp`（精灵/道具/角色强制采用带 Alpha 透明通道的 `.webp`，全出血底图标记 `"bleed": true` 采用 `2560×1440` `.webp`，仅纯单色几何小图标用 `.svg`；工具链向下兼容 `.svg`/`.png`）。清单 `width` / `height` 定义在 `1280×720` 安全区内的**逻辑显示尺寸**，并通过 `textureScale`（如 `2`）或 `sourceWidth`/`sourceHeight` 锁定目标物理像素（单边严守 WebGL `≤4096px` 上限）。白盒阶段占位脚本纯 Node 零依赖自动生成带真实 Alpha 透明边界的 `.webp` 占位图；正式出图阶段通过 `node scripts/fit-asset.mjs` 将 AI 原图自动泛洪抠底、等比居中留边（或 `--group` 同组逐像素对齐）输出精确像素 `.webp`，并强制跑通 `node scripts/verify-assets.mjs`（拦截缺文件、孤儿文件、未替换占位图、1px 尺寸误差、假棋盘格白底与贴边裁切），实现零代码修改与零返工生效。
 
 ## 浏览器验收
 

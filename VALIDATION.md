@@ -3,6 +3,16 @@
 日期：2026-12-10（Asia/Shanghai）。工作目录：`D:/Codex-Game-Development-bot`。
 环境：Windows / Node.js v25.2.1 / pnpm 11.25.0。
 
+## 零返工素材抠底定寸管线与二进制防漏/错寸硬门禁验收（v1.4.0 · 2026-12-10）
+
+1. **新增自动化定寸工具与二进制验收门禁**：
+   - 新增 `scripts/fit-asset.mjs`：解耦「AI 固定画幅生图」与「目标像素定寸」，支持按 `assets.manifest.json` 的 `--id` 自动读取目标物理像素（`sourceWidth/sourceHeight` 或 `width * textureScale`）与输出路径，提供四边 BFS 泛洪抠底 `--remove-bg corner|white|black`（兼容双色灰白假棋盘格且保护闭合描边内部的白色眼高光不被误删）、非透明主体包围盒等比居中留边（`--padding 0.08`）、`bleed` 底图 `cover` 居中裁切，以及 `--group` 同组多皮肤/多表情联合包围盒（Union Bounding Box）逐像素对齐导出。
+   - 新增 `scripts/verify-assets.mjs`：纯 Node 解析 RFC 9649 WebP（`VP8X` / `VP8L` / `VP8 `）与 PNG `IHDR`/`tRNS` 二进制头并支持 RGBA 像素检查，一次性拦截**漏文件、未登记孤儿文件、`production` 模式下未替换白盒占位图、物理像素宽高 1px 误差、缺少真 Alpha 透明通道、四角假透明白底/棋盘格、主体贴边一刀切裁边与体积超标**；同步升级 `gen-placeholder-assets.mjs` 为非全出血 PNG 占位图补齐 `tRNS` 透明边距。
+   - 同步更新 `skills/polish/master-mockup-fidelity.md`、`AGENTS.md`、`pipeline/01-03_design_spec.md`、`pipeline/07-08_dev_and_juice.md`、`pipeline/09-11_qa_perf_deploy.md`、`templates/pixi-ts/src/core/ManifestLoader.ts`、`docs/TOOLING.md`、`docs/UI_FLOW.md` 与 `README.md`，确立「Phase A 母图定稿后逐页三分类清点锁死 `assets.manifest.json` 唯一账本」规则。
+2. **自动化测试与静态审计结果**：
+   - `typecheck` 通过；单元测试 **19/19 通过**；工具链集成测试 `test:tools` **6/6 通过**（新增泛洪去白底保内部高光、同组联合对位、白盒占位残留阻断、孤儿文件/错尺寸/假透明拦截及 `VP8X` 二进制头解析测试）。
+   - `node scripts/verify-assets.mjs --project templates/pixi-ts --mode whitebox` 通过（违规数 **0**）；生产构建与 `node scripts/audit-perf.mjs --project templates/pixi-ts` 通过：17 个 dist 文件，JS 原始总量 **723173 bytes**，总产物 **778650 bytes**，违规数 **0**。
+
 ## 母图 1:1 像素级还原契约与洋葱皮叠图比对工具验收（v1.3.0 · 2026-12-10）
 
 1. **新增自动化母图比对工具与规范文档**：

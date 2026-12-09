@@ -30,40 +30,53 @@ function pngChunk(type, data) {
   return Buffer.concat([length, typeBytes, data, crc]);
 }
 
-/** 生成 1-bit 调色板标准 PNG（全出血无框或带白色内框），零外部依赖且大图仅占极小内存。 */
-function createPlaceholderPng(width, height, hexColor, fullBleed = false) {
+/** 生成标准调色板 PNG（全出血不透明无框，或非全出血带 tRNS 透明安全边距与白色内框），零外部依赖且极度轻量。 */
+export function createPlaceholderPng(width, height, hexColor, fullBleed = false) {
   const r = Number.parseInt(hexColor.slice(1, 3), 16);
   const g = Number.parseInt(hexColor.slice(3, 5), 16);
   const b = Number.parseInt(hexColor.slice(5, 7), 16);
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 1; // bit depth: 1
-  ihdr[9] = 3; // color type: indexed-color
-  const plte = Buffer.from([r, g, b, 255, 255, 255]);
-  const rowBytes = Math.ceil(width / 8);
-  const stride = 1 + rowBytes;
+  if (fullBleed) {
+    ihdr[8] = 1; // 1-bit indexed opaque
+    ihdr[9] = 3;
+    const plte = Buffer.from([r, g, b, 255, 255, 255]);
+    const stride = 1 + Math.ceil(width / 8);
+    const raw = Buffer.alloc(stride * height);
+    return Buffer.concat([
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+      pngChunk('IHDR', ihdr),
+      pngChunk('PLTE', plte),
+      pngChunk('IDAT', deflateSync(raw)),
+      pngChunk('IEND', Buffer.alloc(0)),
+    ]);
+  }
+  ihdr[8] = 2; // 2-bit indexed: 0=transparent, 1=bodyColor, 2=white border
+  ihdr[9] = 3;
+  const plte = Buffer.from([0, 0, 0, r, g, b, 255, 255, 255]);
+  const trns = Buffer.from([0, 255, 255]);
+  const minSide = Math.min(width, height);
+  const pad = minSide >= 8 ? Math.max(1, Math.min(Math.floor(minSide * 0.06), 24)) : 0;
+  const border = Math.min(2, Math.max(1, Math.floor((minSide - pad * 2) / 6)));
+  const stride = 1 + Math.ceil(width / 4);
   const raw = Buffer.alloc(stride * height);
-  const border = fullBleed ? 0 : Math.min(2, Math.floor(width / 4), Math.floor(height / 4));
-  const setBorderPixel = (rowOffset, x) => {
-    raw[rowOffset + 1 + (x >> 3)] |= 1 << (7 - (x & 7));
+  const setPixel = (rowOffset, x, idx) => {
+    const shift = (3 - (x & 3)) * 2;
+    raw[rowOffset + 1 + (x >> 2)] |= (idx & 3) << shift;
   };
-  if (border > 0) {
-    for (let y = 0; y < height; y += 1) {
-      const rowOffset = y * stride;
-      if (y < border || y >= height - border) {
-        for (let x = 0; x < width; x += 1) setBorderPixel(rowOffset, x);
-      } else {
-        for (let x = 0; x < border; x += 1) setBorderPixel(rowOffset, x);
-        for (let x = width - border; x < width; x += 1) setBorderPixel(rowOffset, x);
-      }
+  for (let y = pad; y < height - pad; y += 1) {
+    const rowOffset = y * stride;
+    for (let x = pad; x < width - pad; x += 1) {
+      const isBorder = y < pad + border || y >= height - pad - border || x < pad + border || x >= width - pad - border;
+      setPixel(rowOffset, x, isBorder ? 2 : 1);
     }
   }
-  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   return Buffer.concat([
-    signature,
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     pngChunk('IHDR', ihdr),
     pngChunk('PLTE', plte),
+    pngChunk('tRNS', trns),
     pngChunk('IDAT', deflateSync(raw)),
     pngChunk('IEND', Buffer.alloc(0)),
   ]);
@@ -74,7 +87,7 @@ function createPlaceholderPng(width, height, hexColor, fullBleed = false) {
  * - fullBleed=true：不透明全出血底图（1-symbol 极简编码，2K 大图仅数十字节）；
  * - fullBleed=false：带真实 Alpha=0 透明安全边界、圆角主体与白色高光内环的透明 WebP。
  */
-function createPlaceholderWebp(width, height, hexColor, fullBleed = false) {
+export function createPlaceholderWebp(width, height, hexColor, fullBleed = false) {
   const r = Number.parseInt(hexColor.slice(1, 3), 16);
   const g = Number.parseInt(hexColor.slice(3, 5), 16);
   const b = Number.parseInt(hexColor.slice(5, 7), 16);
@@ -184,24 +197,29 @@ export async function generateAssets(args) {
     if (!Array.isArray(asset.anchor) || asset.anchor.length !== 2 || !asset.anchor.every((value) => typeof value === 'number' && value >= 0 && value <= 1)) throw new Error(`Invalid anchor: ${asset.id}`);
     if (asset.scaleMode !== undefined && !['linear', 'nearest'].includes(asset.scaleMode)) throw new Error(`Invalid scaleMode (expected linear or nearest): ${asset.id}`);
     if (asset.textureScale !== undefined && (!Number.isInteger(asset.textureScale) || asset.textureScale < 1 || asset.textureScale > 4)) throw new Error(`Invalid textureScale (expected integer 1..4): ${asset.id}`);
+    if ((asset.sourceWidth !== undefined) !== (asset.sourceHeight !== undefined)) throw new Error(`sourceWidth and sourceHeight must be specified together: ${asset.id}`);
+    if (asset.sourceWidth !== undefined && (![asset.sourceWidth, asset.sourceHeight].every((size) => Number.isInteger(size) && size > 0 && size <= 4096))) throw new Error(`Invalid sourceWidth/sourceHeight: ${asset.id}`);
+    if (asset.maxBytes !== undefined && (!Number.isInteger(asset.maxBytes) || asset.maxBytes <= 0)) throw new Error(`Invalid maxBytes: ${asset.id}`);
+    if (asset.allowEdgeBleed !== undefined && typeof asset.allowEdgeBleed !== 'boolean') throw new Error(`Invalid allowEdgeBleed flag: ${asset.id}`);
     const texScale = asset.textureScale ?? 1;
-    if (asset.width * texScale > 4096 || asset.height * texScale > 4096) throw new Error(`Scaled texture dimensions exceed WebGL 4096px limit: ${asset.id}`);
+    const targetW = asset.sourceWidth ?? asset.width * texScale;
+    const targetH = asset.sourceHeight ?? asset.height * texScale;
+    if (targetW > 4096 || targetH > 4096) throw new Error(`Scaled texture dimensions exceed WebGL 4096px limit: ${asset.id}`);
     if (asset.bleed !== undefined && typeof asset.bleed !== 'boolean') throw new Error(`Invalid bleed flag (expected boolean): ${asset.id}`);
     if (asset.color !== undefined && !/^#[0-9a-f]{6}$/i.test(asset.color)) throw new Error(`Invalid color: ${asset.id}`);
     const file = await safePath(publicRoot, asset.path);
     const ext = path.extname(asset.path).toLowerCase();
     seenIds.add(asset.id); seenPaths.add(asset.path.toLowerCase());
-    outputs.push({ asset, file, ext });
+    outputs.push({ asset, file, ext, targetW, targetH });
   }
   let count = 0;
-  for (const { asset, file, ext } of outputs) {
+  for (const { asset, file, ext, targetW, targetH } of outputs) {
     const { width, height } = asset;
-    const texScale = asset.textureScale ?? 1;
     const color = asset.color ?? '#b3dfff';
     const fullBleed = asset.bleed === true || asset.id === 'background';
     let payload;
     if (ext === '.webp') {
-      payload = createPlaceholderWebp(width * texScale, height * texScale, color, fullBleed);
+      payload = createPlaceholderWebp(targetW, targetH, color, fullBleed);
     } else if (ext === '.svg') {
       const label = escapeXml(asset.label ?? asset.id);
       if (fullBleed) {
@@ -211,7 +229,7 @@ export async function generateAssets(args) {
         payload = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect x="${inset}" y="${inset}" width="${width - inset * 2}" height="${height - inset * 2}" rx="${Math.min(width, height) * 0.2}" fill="${color}" stroke="#ffffff" stroke-width="${inset * 2}"/><circle cx="${width / 2}" cy="${height / 2}" r="${Math.min(width, height) * 0.26}" fill="#ffffff" fill-opacity=".22"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="${Math.max(8, Math.min(width, height) / 9)}" fill="#203552">${label}</text></svg>\n`;
       }
     } else {
-      payload = createPlaceholderPng(width * texScale, height * texScale, color, fullBleed);
+      payload = createPlaceholderPng(targetW, targetH, color, fullBleed);
     }
     await mkdir(path.dirname(file), { recursive: true });
     try {

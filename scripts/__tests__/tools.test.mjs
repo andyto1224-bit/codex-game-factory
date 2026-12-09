@@ -7,6 +7,8 @@ import { initProject } from '../init-project.mjs';
 import { generateAssets } from '../gen-placeholder-assets.mjs';
 import { auditProject } from '../audit-perf.mjs';
 import { compareMockup, encodeRgbaPng, tryDecodePng } from '../compare-mockup.mjs';
+import { fitAsset } from '../fit-asset.mjs';
+import { parseWebpHeader, verifyAssets } from '../verify-assets.mjs';
 
 const names = [];
 let sequence = 0;
@@ -190,4 +192,104 @@ test('mockup comparator localizes regional drift, writes onion/heatmap PNGs, enf
     mockup: '../escape.png',
     actual: '_artifacts/_screenshots/chromium/01-start.png',
   }), /child of/);
+});
+
+test('fit-asset removes corner background while preserving inner highlights, aligns groups and passes verify-assets gate', async () => {
+  const { name, directory } = await fixture();
+  await mkdir(path.join(directory, 'visual', 'raw'), { recursive: true });
+  await writeFile(path.join(directory, 'assets.manifest.json'), JSON.stringify({
+    version: 1,
+    assets: [
+      { id: 'background', path: 'assets/bg.png', width: 160, height: 90, anchor: [0.5, 0.5], bleed: true, color: '#d9efff' },
+      { id: 'hero_a', path: 'assets/hero_a.png', width: 48, height: 48, textureScale: 2, anchor: [0.5, 0.5], color: '#ffcc4d' },
+      { id: 'hero_b', path: 'assets/hero_b.png', width: 48, height: 48, sourceWidth: 96, sourceHeight: 96, anchor: [0.5, 0.5], color: '#3b8cff' },
+    ],
+  }));
+
+  // 1. 生成白盒占位图：whitebox 模式通过，但 production 模式必须拦截未替换占位图
+  await generateAssets({ app: name });
+  const wbReport = await verifyAssets({ app: name, mode: 'whitebox', 'headers-only': 'true' });
+  assert.equal(wbReport.violations.length, 0);
+  await assert.rejects(verifyAssets({ app: name, mode: 'production', 'headers-only': 'true' }), /Asset verification failed/);
+
+  // 2. 构造带纯白未抠底背景 + 海军蓝闭合描边 + 内部纯白高光眼点的 200x200 原图（模拟 AI 原图尺寸不对且带白底）
+  const makeRawSprite = (bodyR, bodyG, bodyB, extraTop = 0) => {
+    const w = 200;
+    const h = 200;
+    const buf = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const idx = (y * w + x) * 4;
+        const inBox = x >= 50 && x <= 150 && y >= (50 - extraTop) && y <= 150;
+        const onOutline = inBox && (x <= 54 || x >= 146 || y <= (54 - extraTop) || y >= 146);
+        const inEyeHighlight = x >= 92 && x <= 108 && y >= 92 && y <= 108;
+        if (!inBox || inEyeHighlight) {
+          buf[idx] = 255; buf[idx + 1] = 255; buf[idx + 2] = 255; buf[idx + 3] = 255;
+        } else if (onOutline) {
+          buf[idx] = 31; buf[idx + 1] = 45; buf[idx + 2] = 79; buf[idx + 3] = 255;
+        } else {
+          buf[idx] = bodyR; buf[idx + 1] = bodyG; buf[idx + 2] = bodyB; buf[idx + 3] = 255;
+        }
+      }
+    }
+    return encodeRgbaPng(w, h, buf);
+  };
+  await writeFile(path.join(directory, 'visual', 'raw', 'hero_a.png'), makeRawSprite(255, 180, 60, 0));
+  await writeFile(path.join(directory, 'visual', 'raw', 'hero_b.png'), makeRawSprite(80, 180, 255, 20));
+
+  // 构造 300x200 背景原图并按 --id 自动 cover 裁切为 160x90
+  const rawBg = new Uint8Array(300 * 200 * 4);
+  for (let i = 0; i < 300 * 200; i += 1) {
+    rawBg[i * 4] = 190; rawBg[i * 4 + 1] = 230; rawBg[i * 4 + 2] = 255; rawBg[i * 4 + 3] = 255;
+  }
+  await writeFile(path.join(directory, 'visual', 'raw', 'bg.png'), encodeRgbaPng(300, 200, rawBg));
+  await fitAsset({ app: name, id: 'background', in: 'visual/raw/bg.png' });
+
+  // 同组联合包围盒定寸 + corner 泛洪去白底，输出精确 96x96
+  await writeFile(path.join(directory, 'visual', 'raw', 'group.json'), JSON.stringify({
+    padding: 0.1,
+    removeBg: 'corner',
+    items: [
+      { id: 'hero_a', in: 'visual/raw/hero_a.png' },
+      { id: 'hero_b', in: 'visual/raw/hero_b.png' },
+    ],
+  }));
+  const grpResult = await fitAsset({ app: name, group: 'visual/raw/group.json' });
+  assert.equal(grpResult.unionAligned, true);
+
+  // 验证外圈白底已被抠成 Alpha=0，而闭合描边内部的纯白高光眼点（中心 48,48 附近）仍保持不透明 Alpha=255
+  const heroADecoded = tryDecodePng(await readFile(path.join(directory, 'public', 'assets', 'hero_a.png')));
+  assert.equal(heroADecoded.width, 96);
+  assert.equal(heroADecoded.height, 96);
+  assert.equal(heroADecoded.rgba[3], 0); // 左上角 (0,0) Alpha = 0
+  const centerIdx = (51 * 96 + 48) * 4;
+  assert.equal(heroADecoded.rgba[centerIdx], 255);
+  assert.equal(heroADecoded.rgba[centerIdx + 3], 255); // 内部眼白未被误删
+
+  // 3. 正式资产全部就位后，production 验收零违规通过
+  const prodReport = await verifyAssets({ app: name, mode: 'production' });
+  assert.equal(prodReport.violations.length, 0);
+
+  // 4. 负向拦截断言：孤儿文件、错尺寸、贴边裁切、缺文件、VP8X 头解析
+  const orphan = path.join(directory, 'public', 'assets', 'orphan.png');
+  await writeFile(orphan, encodeRgbaPng(16, 16, new Uint8Array(16 * 16 * 4)));
+  await assert.rejects(verifyAssets({ app: name, mode: 'production' }), /Asset verification failed/);
+  await rm(orphan);
+
+  // 写入满屏不透明贴边图触发假透明/裁边拦截，以及错尺寸拦截
+  await writeFile(path.join(directory, 'public', 'assets', 'hero_a.png'), encodeRgbaPng(100, 100, new Uint8Array(100 * 100 * 4).fill(200)));
+  await assert.rejects(verifyAssets({ app: name, mode: 'production' }), /Asset verification failed/);
+
+  // 校验 VP8X 扩展 WebP 二进制头解析（1200x460 + Alpha bit 0x10）
+  const vp8xBuf = Buffer.alloc(30);
+  vp8xBuf.write('RIFF', 0, 'ascii');
+  vp8xBuf.writeUInt32LE(22, 4);
+  vp8xBuf.write('WEBP', 8, 'ascii');
+  vp8xBuf.write('VP8X', 12, 'ascii');
+  vp8xBuf.writeUInt32LE(10, 16);
+  vp8xBuf[20] = 0x10; // Alpha flag
+  vp8xBuf.writeUIntLE(1200 - 1, 24, 3);
+  vp8xBuf.writeUIntLE(460 - 1, 27, 3);
+  const parsedVp8x = parseWebpHeader(vp8xBuf);
+  assert.deepEqual(parsedVp8x, { format: 'webp', chunkType: 'VP8X', width: 1200, height: 460, hasAlpha: true });
 });

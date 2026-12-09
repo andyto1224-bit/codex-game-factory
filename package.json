@@ -1,6 +1,6 @@
 {
   "name": "codex-game-factory",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "ROSGames H5 小游戏开发工具箱：共享内核、引擎薄壳、阶段门禁与跨平台工具链",
   "homepage": "https://www.rosgames.com/",
   "repository": {

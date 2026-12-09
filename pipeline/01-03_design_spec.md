@@ -26,7 +26,7 @@
 视口适配标准（100% 视口全出血背景 cover 零黑边 + 1280×720 安全区 Canvas/DOM 同步等比缩放）：
 Loading（0%→100% 真实预加载进度与失败重试）/ Start（含最高纪录、主标题视觉与设置入口的开始首页）/ Settings（BGM 与 SFX 独立开关持久化、全屏切换、快捷键提示弹窗）/ HUD / Pause（BGM 与 SFX 开关 + 继续游戏 / 重新开始 / 返回首页三出口弹窗）/ Revive / GameOver（结算 + 再来一局 / 返回首页）界面布局：
 HUD 信息（最多三组）/ 无字 FTUE：
-UI 分层出图清单与母图 1:1 坐标表（按 2560×1440 母图 ÷ 2 精确列出 1280×720 区块 x/y/w/h；规则面板/按钮须标注四层立体 CSS 参数，带玻璃/倒角/光晕的棋子、能量仪表底座、完整主视觉、主标题 title_logo.webp、结算徽章严禁降级为代码线框，必须出固定画布框不自动裁边的 @2x 透明 .webp；P0 背景锁定四角 HUD 净空区）：
+UI 分层出图清单与母图 1:1 坐标表（若采用 Phase A 母图工作流，须在母图定稿后逐页扫描全部视觉零件做三分类清点［CSS / 纯单色 SVG / 彩色透明 WebP］一次性锁死 assets.manifest.json 账本，显式标注 textureScale 或 sourceWidth/sourceHeight 物理像素，杜绝提前拍板漏列彩色图标/花环角花/底图；按 2560×1440 母图 ÷ 2 精确列出 1280×720 区块 x/y/w/h；P0 背景锁定四角 HUD 净空区）：
 替换契约（透明 WebP 优先标准：精灵带 Alpha 透明通道 .webp、底图全出血 .webp；ManifestLoader 锁定逻辑宽高并启用 Mipmap，覆盖 @2x 正式图后零代码改动且 1080p/2K 全屏不失真）：
 音效 / 动效 / reduced-motion：
 ```
