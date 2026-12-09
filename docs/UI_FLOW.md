@@ -1,6 +1,6 @@
 # 页面全流程与 UI 分层出图规范（图文版）
 
-官方网站：[ROSGames](https://www.rosgames.com/) · [返回 README](../README.md) · 关联规范：[skills/polish/game-ui-ux.md](../skills/polish/game-ui-ux.md)
+官方网站：[ROSGames](https://www.rosgames.com/) · [返回 README](../README.md) · 关联规范：[game-ui-ux.md](../skills/polish/game-ui-ux.md) · [master-mockup-fidelity.md](../skills/polish/master-mockup-fidelity.md)
 
 本文档以 `templates/pixi-ts` 的 `1280×720` PC 横屏实机渲染截图为基准，完整展示工厂所有游戏的**标准 7 界面/弹窗流转关系、交互与门户 SDK 触发边界、快捷键映射及 UI 分层出图清单**。所有子项目在 Stage 1 编写 `_artifacts/02_ART_UI_SPEC.md` 时均以此为基线。
 
@@ -153,4 +153,31 @@ flowchart TB
 | **纯几何工具小图标**（齿轮、喇叭、全屏、播放、主页、刷新） | **内联 SVG**（`src/ui/icons.ts`） | `viewBox="0 0 24 24"` 矢量路径 | 带 `aria-hidden="true"`，外层按钮配 `aria-label` |
 | **UI 视觉焦点图**（首页游戏大标题 `title_logo`、结算皇冠/星章徽章、无字引导手势插画） | **带 Alpha 透明通道位图** | **`.webp`（强制 Alpha 透明通道，`@2x` 像素出图）** | 严禁带纯色矩形底框；登记入 `assets.manifest.json` 锁定逻辑宽高 |
 | **玩法核心精灵**（角色、怪物、棋子、弹体、道具、合成物） | **带 Alpha 透明通道位图** | **`.webp`（强制 Alpha 透明通道，`@2x` 像素出图，单图 `≤4096px`）** | 默认 `scaleMode: "linear"` 开启 GPU Mipmap；像素风设 `"nearest"` |
-| **全视口场景背景图** | **全出血不透明位图** | **`.webp`（推荐 `2560×1440`，清单设 `"bleed": true`）** | 按 `cover` 铺满 100% 视口零黑边，重要视觉元素避开四周边缘 15% 裁切区 |
+| **全视口场景背景图** | **全出血不透明位图** | **`.webp`（推荐 `2560×1440`，清单设 `"bleed": true`）** | 按 `cover` 铺满 100% 视口零黑边，**顶部与四角 HUD 区域强制预留低对比净空区**，重要视觉元素避开四周边缘 15% 裁切区 |
+
+---
+
+## 五、母图 1:1 像素级还原五条铁律与洋葱皮叠图门禁
+
+针对「Phase A 生成整页 UI 设计母图 → Phase B 切出无字透明素材 → 代码组装后出现线框降级、比例缩水、坐标偏移」的问题，所有子项目强制执行以下闭环（完整规范见 [master-mockup-fidelity.md](../skills/polish/master-mockup-fidelity.md)）：
+
+```mermaid
+flowchart LR
+    P0["1. 定稿 P0 空镜底图 (锁定四角 HUD 净空区)"] --> PhaseA["2. 基于同一 P0 合成各页 2560×1440 母图"]
+    PhaseA --> Measure["3. 量取母图像素框 ÷ 2 导出 1280×720 坐标表"]
+    Measure --> PhaseB["4. 同源抠切固定画布框 @2x 透明 .webp (禁自动裁边)"]
+    PhaseB --> Assemble["5. 四层立体 CSS + 厚描边圆体字 + Pixi 组装"]
+    Assemble --> Diff["6. 运行 compare-mockup.mjs 输出洋葱皮叠图与九宫格报告"]
+    Diff -- "存在双影错位 / 字号缩水 / 线框降级" --> Assemble
+    Diff -- "版式轮廓贴合达标" --> Pass["通过 Stage 3c / Stage 4 视觉验收"]
+```
+
+1. **严禁高质感美术件降级为简陋代码线框**：凡含玻璃折射、双层果冻高光、圆润倒角、宝石/金属光泽或背光放射层次的组件（首页完整主视觉徽章组合、玩法棋子/晶块贴图、技能/能量仪表空槽底座与高亮填充层、标题缎带头、模式卡主题插画），**一律输出 `@2x` Alpha 透明 `.webp` 贴图**，严禁用单薄 `Graphics` 多边形线框凑数。
+2. **`P0` 四角 HUD 净空与全页同底合成**：`P0` 空镜底图四角不得生成遮挡顶栏按钮的高饱和花藤/杂物；`P1..Pn` 母图必须直接以定稿 `P0` 为底合成，静态插画优先从定稿母图同源去字导出，杜绝二次盲抽画风漂移。
+3. **像素直除（`÷ 2`）坐标表与禁 Auto-Trim**：`2560×1440` 母图上的 `(x, y, w, h, border, radius, font-size)` 直接 `÷ 2` 写入 `1280×720` 安全区样式，色值直接吸取母图像素；切片锁定固定透明画布尺寸，同组皮肤/底座/表情叠图逐像素对齐，圆形工具钮内图标固定占圆钮直径 `52%–56%`。
+4. **CSS 四层立体结构与厚描边圆体字**：规则面板与胶囊按钮写满「粗外描边 + `inset` 暖金/亮色内圈与顶高光 + `0 Npx 0` 实心深色唇边 + 外投影」；大标题与主按钮字配置 `paint-order: stroke fill; -webkit-text-stroke` 双层硬描边。
+5. **自动化洋葱皮叠图比对门禁（`compare-mockup.mjs`）**：
+   ```text
+   node scripts/compare-mockup.mjs --app <slug> --mockup visual/phase-a-en/webp/P2_start.webp --actual _artifacts/_screenshots/chromium/01-start.png
+   ```
+   自动输出 `*-onion.png`（50% 半透明叠图 + 九宫格坐标线）、`*-compare.png`（左：母图｜中：洋葱皮｜右：差异热力图）与 `worstRegions` 九宫格偏差定位，Codex 必须读图修正直至静态版式轮廓重合。

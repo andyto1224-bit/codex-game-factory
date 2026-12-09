@@ -72,6 +72,28 @@ node scripts/verify-static.mjs --project templates/pixi-ts
 
 此脚本针对母体示例的按钮和计分流程编写；创建了不同玩法后，须同步调整业务断言，不能把示例选择器当成所有游戏的通用验收器。
 
+## compare-mockup.mjs · 母图 1:1 叠图与差异热力比对
+
+```text
+node scripts/compare-mockup.mjs --app star-demo --mockup visual/phase-a-en/webp/P2_start.webp --actual _artifacts/_screenshots/chromium/01-start.png
+node scripts/compare-mockup.mjs --app star-demo --pairs visual/mockup-pairs.json --max-diff 0.20
+```
+
+| 参数 | 默认/要求 |
+| --- | --- |
+| `--app` / `--project` | 二选一，定位 `apps/<slug>` 或受控相对路径（如 `templates/pixi-ts`） |
+| `--mockup` / `--actual` | 单对模式必填（相对项目目录的母图与实机截图路径，支持 `.webp` / `.png` / `.jpg` / `.svg`） |
+| `--pairs` | 批量模式 JSON 路径（与 `--mockup`/`--actual` 互斥），含 `pairs: [{ id, mockup, actual, maxDiff? }]` |
+| `--width` / `--height` | 默认 `1280` / `720`，自动将 `2560×1440` 母图高质量缩放至与逻辑安全区一致后逐像素对齐 |
+| `--threshold` | 单像素 RGB 平均色差容忍阈值（`0–255`，默认 `32`，过滤字体抗锯齿与 WebP 压缩微差） |
+| `--max-diff` | 可选门禁上限（`0–1`）；任一页面 `diffRatio > maxDiff` 时输出差异图后以非零码退出 |
+| `--out` | 输出目录，默认 `_artifacts/_screenshots/mockup-diff`（已由 `.gitignore` 排除） |
+
+脚本对纯 PNG 输入走纯 Node 零浏览器极速解码，对 `.webp`/`.jpg`/`.svg` 自动复用 Playwright Chromium `<canvas>` 解码。每组比对生成三份工件：
+1. `<id>-onion.png`：`1280×720` 全尺寸 **50% 洋葱皮半透明叠图 + 青色九宫格辅助线**（按钮错位、字号缩水、边框变薄会立即呈现双影）；
+2. `<id>-compare.png`：**三联检查条（左：母图｜中：50% 洋葱皮｜右：暗化背景 + 橙/品红双级差异热力图）**；
+3. `report.json`（并打印至终端）：含 `diffRatio`、`colorSimilarity`、`edgeSimilarity`（容忍 2px 抗锯齿的 Sobel 结构轮廓重合度）以及按偏差排序的 `worstRegions`（精准定位 `top-left`、`bottom-center` 等九宫格漂移区域）。
+
 ## 审核包与临时项目
 
 `pnpm run review` 运行 `export-review.mjs`，输出根 `review.txt`，包含根 AGENTS、pipeline、skills 和排除依赖/构建/截图的目录树。审核包不跟踪到 Git；增改规范后可重新生成。

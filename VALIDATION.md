@@ -1,7 +1,16 @@
 # 母体仓库验收记录
 
-日期：2026-12-07（Asia/Shanghai）。工作目录：`D:/Codex-Game-Development-bot`。
+日期：2026-12-10（Asia/Shanghai）。工作目录：`D:/Codex-Game-Development-bot`。
 环境：Windows / Node.js v25.2.1 / pnpm 11.25.0。
+
+## 母图 1:1 像素级还原契约与洋葱皮叠图比对工具验收（v1.3.0 · 2026-12-10）
+
+1. **新增自动化母图比对工具与规范文档**：
+   - 新增 `scripts/compare-mockup.mjs`：零新增 npm 依赖（PNG 走纯 Node `node:zlib` 解码，`.webp`/`.jpg`/`.svg` 自动复用 Playwright Chromium `<canvas>` 解码缩放至 `1280×720` 安全区），输出 `<id>-onion.png`（50% 半透明洋葱皮叠图 + 青色九宫格坐标线）、`<id>-compare.png`（母图｜洋葱皮｜双级差异热力三联检查图）及 `report.json`（含 `diffRatio`、`colorSimilarity`、Sobel `edgeSimilarity` 与 `worstRegions` 九宫格漂移定位，支持 `--pairs` 批量校验与 `--max-diff` 门禁阻断）。
+   - 新增 `skills/polish/master-mockup-fidelity.md` 并在 `scripts/init-project.mjs`、`AGENTS.md`、`pipeline/01-03_design_spec.md`、`pipeline/07-08_dev_and_juice.md`、`pipeline/09-11_qa_perf_deploy.md`、`skills/polish/game-ui-ux.md`、`docs/UI_FLOW.md`、`docs/TOOLING.md` 与 `README.md` 同步挂载「母图 1:1 还原五条铁律」（高质感组件禁降级线框、`P0` 四角 HUD 净空与全页同底、`2560×1440 ÷ 2` 像素直除坐标表与禁自动裁边、四层立体 CSS 与双层硬描边圆体字、Stage 3c/4 洋葱皮叠图门禁）。
+2. **自动化测试与静态审计结果**：
+   - `typecheck` 通过；单元测试 **19/19 通过**；工具链集成测试 `test:tools` **5/5 通过**（新增跨分辨率母图缩放、九宫格区域误差定位、洋葱皮/三联热力 PNG 编解码、`--max-diff` 阈值阻断与路径越界拦截断言）；实测 `.webp` 母图与 `1280×720` 实机 `.png` 截图对比条渲染正常。
+   - 生产构建与 `node scripts/audit-perf.mjs --project templates/pixi-ts` 通过：17 个 dist 文件，JS 原始总量 **723173 bytes**，总产物 **778650 bytes**，违规数 **0**；`node scripts/export-review.mjs` 已重新导出合并 20 份协议文档的审核包。
 
 ## 设置弹窗、商业三出口暂停页与 UI 分层出图契约升级验收（v1.2.0 · 2026-12-07）
 

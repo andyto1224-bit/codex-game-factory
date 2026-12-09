@@ -6,6 +6,7 @@ import { ROOT, appPath, contained, exists } from '../lib/common.mjs';
 import { initProject } from '../init-project.mjs';
 import { generateAssets } from '../gen-placeholder-assets.mjs';
 import { auditProject } from '../audit-perf.mjs';
+import { compareMockup, encodeRgbaPng, tryDecodePng } from '../compare-mockup.mjs';
 
 const names = [];
 let sequence = 0;
@@ -31,6 +32,7 @@ test('scaffold preserves approved artifacts, changes package name and skips cach
   assert.equal(JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8')).name, `@factory/${name}`);
   assert.equal(await readFile(path.join(directory, '_artifacts', '01_GDD.md'), 'utf8'), '# approved');
   const localAgents = await readFile(path.join(directory, 'AGENTS.md'), 'utf8');
+  assert.match(localAgents, /\.\.\/\.\.\/skills\/polish\/master-mockup-fidelity\.md/);
   assert.match(localAgents, /\.\.\/\.\.\/skills\/genres\/puzzle\.md/);
   assert.match(localAgents, /\.\.\/\.\.\/skills\/genres\/arcade-action\.md/);
   assert.match(localAgents, /\.\.\/\.\.\/skills\/genres\/tower-defense\.md/);
@@ -125,4 +127,67 @@ test('audit fails on transitive state violations, absolute paths, debug residue 
   await writeFile(path.join(directory, 'dist', 'main.js'), 'console.log("ok")');
   await assert.rejects(auditProject({ app: name, 'max-js-bytes': '1' }), /audit failed/);
   await assert.rejects(auditProject({ app: name, 'max-total-bytes': '1' }), /audit failed/);
+});
+
+test('mockup comparator localizes regional drift, writes onion/heatmap PNGs, enforces max-diff and rejects traversal', async () => {
+  const { name, directory } = await fixture();
+  await mkdir(path.join(directory, 'visual'), { recursive: true });
+  await mkdir(path.join(directory, '_artifacts', '_screenshots', 'chromium'), { recursive: true });
+
+  // 240x135 母图 vs 120x68 实机截图（验证跨分辨率缩放对齐 + 右下角局部色块偏差定位）
+  const mockW = 240;
+  const mockH = 135;
+  const mockRgba = new Uint8Array(mockW * mockH * 4);
+  for (let i = 0; i < mockW * mockH; i += 1) {
+    mockRgba[i * 4] = 220;
+    mockRgba[i * 4 + 1] = 240;
+    mockRgba[i * 4 + 2] = 255;
+    mockRgba[i * 4 + 3] = 255;
+  }
+  const actW = 120;
+  const actH = 68;
+  const actRgba = new Uint8Array(actW * actH * 4);
+  for (let y = 0; y < actH; y += 1) {
+    for (let x = 0; x < actW; x += 1) {
+      const idx = (y * actW + x) * 4;
+      const inBottomRight = x >= 90 && y >= 48;
+      actRgba[idx] = inBottomRight ? 255 : 220;
+      actRgba[idx + 1] = inBottomRight ? 40 : 240;
+      actRgba[idx + 2] = inBottomRight ? 60 : 255;
+      actRgba[idx + 3] = 255;
+    }
+  }
+  await writeFile(path.join(directory, 'visual', 'P2_start.png'), encodeRgbaPng(mockW, mockH, mockRgba));
+  await writeFile(path.join(directory, '_artifacts', '_screenshots', 'chromium', '01-start.png'), encodeRgbaPng(actW, actH, actRgba));
+
+  const single = await compareMockup({
+    app: name,
+    mockup: 'visual/P2_start.png',
+    actual: '_artifacts/_screenshots/chromium/01-start.png',
+    width: '120',
+    height: '68',
+    'max-diff': '0.15',
+  });
+  assert.equal(single.compared, 1);
+  assert.equal(single.violations.length, 0);
+  assert.equal(single.results[0].worstRegions[0].region, 'bottom-right');
+  assert.ok(single.results[0].worstRegions[0].diffRatio > 0.4);
+  const onionDecoded = tryDecodePng(await readFile(path.join(directory, single.results[0].onionImage)));
+  const stripDecoded = tryDecodePng(await readFile(path.join(directory, single.results[0].compareImage)));
+  assert.equal(onionDecoded.width, 120);
+  assert.equal(onionDecoded.height, 68);
+  assert.equal(stripDecoded.width, 120 * 3 + 16);
+  assert.equal(stripDecoded.height, 68);
+
+  await writeFile(path.join(directory, 'visual', 'pairs.json'), JSON.stringify({
+    width: 120,
+    height: 68,
+    pairs: [{ id: 'start', mockup: 'visual/P2_start.png', actual: '_artifacts/_screenshots/chromium/01-start.png', maxDiff: 0.01 }],
+  }));
+  await assert.rejects(compareMockup({ app: name, pairs: 'visual/pairs.json' }), /exceeded maxDiff/);
+  await assert.rejects(compareMockup({
+    app: name,
+    mockup: '../escape.png',
+    actual: '_artifacts/_screenshots/chromium/01-start.png',
+  }), /child of/);
 });

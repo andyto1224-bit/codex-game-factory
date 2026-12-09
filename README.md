@@ -2,7 +2,7 @@
 
 **ROSGames 官方网站：[https://www.rosgames.com/](https://www.rosgames.com/)**
 
-代码仓库：[andyto1224-bit/codex-game-factory](https://github.com/andyto1224-bit/codex-game-factory) · 问题反馈：[GitHub Issues](https://github.com/andyto1224-bit/codex-game-factory/issues) · 当前封板版本：`v1.2.0`（初始基线：[`v1.0.0`](https://github.com/andyto1224-bit/codex-game-factory/tree/v1.0.0)）
+代码仓库：[andyto1224-bit/codex-game-factory](https://github.com/andyto1224-bit/codex-game-factory) · 问题反馈：[GitHub Issues](https://github.com/andyto1224-bit/codex-game-factory/issues) · 当前封板版本：`v1.3.0`（初始基线：[`v1.0.0`](https://github.com/andyto1224-bit/codex-game-factory/tree/v1.0.0)）
 
 面向 PC 网页游戏门户（ROSGames / CloudArcade，16:9 横屏优先并兼容移动端）的 pnpm Monorepo 工厂母体：共享 TypeScript 内核、PixiJS v8 薄壳、四阶段人审协议及跨平台 Node ESM 工具链。
 
@@ -13,10 +13,10 @@
 | 内容 | 阅读入口 | 说明 |
 | --- | --- | --- |
 | 工厂协议与人审门禁 | [AGENTS.md](AGENTS.md) | 四阶段、两个人审门禁、六条红线 |
-| 页面全流程与 UI 出图（图文） | [页面流程指南](docs/UI_FLOW.md) | 7 大界面实机截图、状态流转图与分层出图清单 |
+| 页面全流程与 UI 出图（图文） | [页面流程指南](docs/UI_FLOW.md) | 7 大界面实机截图、状态流转图、母图 1:1 还原与分层出图清单 |
 | 模块职责与共享内核 API | [架构说明](docs/ARCHITECTURE.md) | 状态/渲染/UI 分层、生命周期、接口返回值 |
 | ROSGames / CloudArcade 对接 | [门户对接指南](docs/PORTAL_SDK.md) | 16:9 横屏打包上传、`ca_api` 与 `iframe` 消息桥代码 |
-| 自动化命令与排错 | [工具手册](docs/TOOLING.md) | 参数、输入输出、预算、错误处理 |
+| 自动化命令与排错 | [工具手册](docs/TOOLING.md) | 参数、母图叠图比对（`compare-mockup`）、预算、错误处理 |
 | 贡献与版本维护 | [CONTRIBUTING.md](CONTRIBUTING.md) | 本地验证、注释规范、标签与发布边界 |
 | 初始验收证据 | [VALIDATION.md](VALIDATION.md) | v1.0.0 母体的实际运行记录 |
 
@@ -102,7 +102,7 @@ flowchart LR
 | **`03 · Pause` 商业三出口暂停页（继续/重开/回首页）** | **`04 · Revive` 激励视频复活挽留页** |
 | ![03 Pause](docs/images/ui-flow/03-pause.png) | ![04 Revive](docs/images/ui-flow/04-revive.png) |
 | **`05 · GameOver` 结算与排行榜上报页** | **UI 分层出图铁律** |
-| ![05 GameOver](docs/images/ui-flow/05-gameover.png) | 通用面板/按钮/拨动开关走 **CSS Tokens**；主标题 `title_logo.webp`、结算徽章及玩法精灵走 **`@2x` Alpha 透明 `.webp`**；背景走 **`2560×1440` 全出血 `.webp`** |
+| ![05 GameOver](docs/images/ui-flow/05-gameover.png) | 规则面板/按钮走**四层立体 CSS Tokens**；带高光/倒角的棋子、能量槽底座、主视觉插画、主标题 `title_logo.webp` 与徽章严禁降级为代码线框，统一按母图 `÷ 2` 坐标表出 **`@2x` Alpha 透明 `.webp`**，并用 `compare-mockup.mjs` 做洋葱皮叠图验收 |
 
 ## 资产契约
 
@@ -151,7 +151,7 @@ node scripts/deploy-static.mjs --app star-demo --platform rosgames
 pnpm run review
 ```
 
-生成根 `review.txt`：包含根 AGENTS、4 份 pipeline、14 份 skills（共 19 份协议文档）和排除依赖/产物的核心目录树。`VALIDATION.md` 记录母体真实验收结果。
+生成根 `review.txt`：包含根 AGENTS、4 份 pipeline、15 份 skills（共 20 份协议文档）和排除依赖/产物的核心目录树。`VALIDATION.md` 记录母体真实验收结果。
 
 `review.txt` 是可重新生成的本地审核包，已加入 `.gitignore`。依赖、构建产物和浏览器截图也不纳入 Git；公开仓库保留源代码、锁文件、协议和验收记录。`v1.0.0` 标签固定首次封板提交，后续说明和注释完善通过 `main` 上的新提交交付。
 
