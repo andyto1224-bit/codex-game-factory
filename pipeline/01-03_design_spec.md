@@ -26,11 +26,12 @@
 视口适配标准（100% 视口全出血背景 cover 零黑边 + 1280×720 安全区 Canvas/DOM 同步等比缩放；P0 底图锁定四角 HUD 净空区）：
 Loading（0%→100% 真实预加载进度与失败重试）/ Start（含最高纪录、主标题视觉与设置入口的开始首页）/ Settings（BGM 与 SFX 独立开关持久化、全屏切换、快捷键提示弹窗）/ HUD / Pause（BGM 与 SFX 开关 + 继续游戏 / 重新开始 / 返回首页三出口弹窗）/ Revive / GameOver（结算 + 再来一局 / 返回首页）界面布局与 2560×1440 ÷ 2 精确像素坐标表：
 HUD 信息（最多三组）/ 无字 FTUE：
+PC 门户 UI 尺寸预算表（必须逐项填写并与 skills/polish/game-ui-ux.md 预算对齐：四角工具按钮直径 44–52px、资源胶囊高 40–48px、主 CTA 高 60–72px、次级按钮高 52–64px、正文 16–20px、按钮文字 18–24px、Logo 高 ≤ 140px，母图像素 ×2；超标须写理由；hudMaxScale 取值，默认 1.15）：
 UI 分层出图清单（Phase A 母图定稿后逐页扫描全部视觉零件做三分类清点［CSS 四层立体容器 / icons.ts 纯单色线性 SVG / assets.manifest.json 彩色透明 WebP］，严禁提前拍板漏列彩色图标/花环角花/地图底图，高质感棋子/能量槽底座/完整主视觉严禁降级为代码线框；每项列出 id、相对 .webp 路径、逻辑 width/height、textureScale 或 sourceWidth/sourceHeight 物理像素、bleed、allowEdgeBleed、scaleMode、anchor、用途）：
 音效 / 动效 / reduced-motion：
 
 ## Codex 出图、自动定寸与 1:1 还原强制执行指令（Codex 必读并严格按序执行）
-1. **严禁提前封死切片表**：先产出 `2560×1440` `P0` 空镜底图（四角留净空）并以同一 `P0` 合成各页母图；待人工确认 Phase A 母图后，逐页清点全部彩色图标、花环角花、主视觉、棋子与底座一次性写入 `apps/<slug>/assets.manifest.json`（必填 `textureScale` 或 `sourceWidth`/`sourceHeight`），以此 JSON 为唯一施工账本。
+1. **严禁提前封死切片表，且母图必须按 PC 尺寸预算绘制**：每条 Phase A 生图 prompt 必须写明控件像素（2560×1440 画布上：四角圆形工具按钮直径 88–104px、资源胶囊高 80–96px、主 CTA 按钮高 120–144px、次级按钮高 104–128px、按钮文字 36–48px，禁止手游大拇指比例）。先产出 `2560×1440` `P0` 空镜底图（四角留净空）并以同一 `P0` 合成各页母图；交付母图前逐页量取上述控件像素，超标即重生成。待人工确认 Phase A 母图后，逐页清点全部彩色图标、花环角花、主视觉、棋子与底座一次性写入 `apps/<slug>/assets.manifest.json`（必填 `textureScale` 或 `sourceWidth`/`sourceHeight`），以此 JSON 为唯一施工账本。
 2. **生图与像素定寸强制解耦（禁止把 1024×1024 模型原图直接改名交差或非等比硬拉）**：AI 原图暂存 `apps/<slug>/visual/raw/` 后，必须在仓库根目录调用工厂定寸脚本输出精确像素 `.webp`：
    - 单张自动泛洪抠底（保闭合描边内白色高光）+ 等比居中留 8% 透明安全边：
      `node scripts/fit-asset.mjs --app <slug> --id <assetId> --in visual/raw/<rawFile> --remove-bg corner`
@@ -42,5 +43,6 @@ UI 分层出图清单（Phase A 母图定稿后逐页扫描全部视觉零件做
 4. **代码组装后母图 1:1 洋葱皮叠图门禁**：按 `2560×1440` 母图像素框 `÷ 2` 组装界面并跑出 `1280×720` Playwright 截图后，必须在仓库根目录执行：
    `node scripts/compare-mockup.mjs --app <slug> --mockup <母图路径> --actual <实机截图路径>`（或 `--pairs visual/mockup-pairs.json`）
    直接读取生成的 `_artifacts/_screenshots/mockup-diff/*-compare.png`（母图｜50% 洋葱皮｜差异热力图）与 `worstRegions` 九宫格报告，将错位坐标、缩水字号或降级线框校准至与母图版式轮廓重合后方可结项。
+5. **多尺寸观感验收**：E2E 必须产出 `960×540`（门户内嵌）、`1536×864`（笔记本全屏）、`2560×1440`（2K 全屏）三档 HUD 截图；CSS 盒子尺寸须扣除切片透明安全边（容器尺寸 = 实体尺寸 ÷ (1 − 2 × padding)），四角 HUD 放在 `.hud > .metric / .hud-tools` 下以继承 `--hud-scale` 封顶，2K 全屏下 48px 工具按钮屏幕高度必须 < 60px。
 ```
 **[HUMAN GATE 1] STOP 等待人工确认**，不建玩法、不跨到 Stage 2。

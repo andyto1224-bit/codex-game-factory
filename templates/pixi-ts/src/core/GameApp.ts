@@ -8,6 +8,11 @@ export interface GameAppOptions {
   designWidth?: number;
   /** 设计安全区高度，PC 门户默认 720（16:9 横屏）；竖屏项目可传 640。 */
   designHeight?: number;
+  /**
+   * 四角 HUD（资源栏、工具按钮、暂停）的最大缩放倍率，默认 1.15。
+   * 玩法区与主视觉仍按 safe.scale 等比铺满；HUD 超过此倍率后不再放大，避免笔记本全屏 / 2K 屏按钮像砖头。
+   */
+  hudMaxScale?: number;
 }
 
 /** Pixi 薄壳：默认 1280×720 横屏安全区 + 背景延展层，集中管理 resize、全屏、坐标换算与失焦暂停。 */
@@ -18,6 +23,7 @@ export class GameApp {
   readonly scenes: SceneManager;
   readonly designWidth: number;
   readonly designHeight: number;
+  readonly hudMaxScale: number;
   private currentViewport: Viewport;
   private initialized = false;
   private destroyed = false;
@@ -33,6 +39,7 @@ export class GameApp {
   ) {
     this.designWidth = options.designWidth ?? 1280;
     this.designHeight = options.designHeight ?? 720;
+    this.hudMaxScale = Math.max(0.5, options.hudMaxScale ?? 1.15);
     this.currentViewport = this.measure();
     this.syncStageCssVars(this.currentViewport);
     this.scenes = new SceneManager({ world: this.world, background: this.background, viewport: this.currentViewport });
@@ -161,6 +168,7 @@ export class GameApp {
         height: this.designHeight,
         scale,
       },
+      hudScale: Math.min(scale, this.hudMaxScale),
     };
   }
   private syncStageCssVars(viewport: Viewport): void {
@@ -170,6 +178,10 @@ export class GameApp {
     rootStyle.setProperty('--stage-x', `${viewport.safe.x.toFixed(2)}px`);
     rootStyle.setProperty('--stage-y', `${viewport.safe.y.toFixed(2)}px`);
     rootStyle.setProperty('--stage-scale', viewport.safe.scale.toFixed(4));
+    // HUD 在已被 --stage-scale 放大的 #ui-root 内部，再乘以反向系数，最终屏幕倍率 = --hud-scale。
+    const hudScale = viewport.hudScale ?? viewport.safe.scale;
+    rootStyle.setProperty('--hud-scale', hudScale.toFixed(4));
+    rootStyle.setProperty('--hud-counter', (hudScale / viewport.safe.scale).toFixed(4));
   }
   private readonly resize = (): void => {
     if (!this.initialized || this.destroyed) return;

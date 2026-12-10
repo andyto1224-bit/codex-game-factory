@@ -19,6 +19,8 @@
   --stage-x: 0px;
   --stage-y: 0px;
   --stage-scale: 1;
+  --hud-scale: 1;
+  --hud-counter: 1;
   background: var(--color-bg);
   color: var(--color-text);
   -webkit-font-smoothing: antialiased;
@@ -58,6 +60,9 @@ p { line-height: 1.6; color: var(--color-muted); }
 .hud { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px; }
 .hud-end { justify-content: flex-end; }
 .hud-tools { display: flex; align-items: center; gap: 8px; }
+/* 四角 HUD 独立缩放上限：贴角锚定，屏幕倍率封顶为 --hud-scale（GameAppOptions.hudMaxScale，默认 1.15），笔记本全屏 / 2K 屏不再无限放大 */
+.hud > .metric, .hud > .hud-anchor-start { transform: scale(var(--hud-counter, 1)); transform-origin: 0 0; }
+.hud > .hud-tools, .hud > .hud-anchor-end { transform: scale(var(--hud-counter, 1)); transform-origin: 100% 0; }
 .start-shell { position: relative; width: 100%; height: 100%; display: grid; place-items: center; }
 .start-shell .hud { position: absolute; top: 0; left: 0; right: 0; }
 .record-pill { display: inline-block; margin: 0 0 18px; padding: 6px 16px; border-radius: 999px; background: #f0f7ff; color: var(--color-text); font-size: 14px; font-weight: 700; }

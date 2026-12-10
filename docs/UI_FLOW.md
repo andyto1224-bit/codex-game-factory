@@ -200,7 +200,8 @@ flowchart LR
 
 > 所有终端命令均在仓库根目录运行；未跑通下方第 3、4 步硬门禁（退出码必须为 0 且 `violations` 为空）前，严禁停止任务交单。
 
-1. **阶段门禁（严禁未看定稿母图就提前写死切片表）**
+1. **阶段门禁（严禁未看定稿母图就提前写死切片表；母图必须按 PC 尺寸预算绘制）**
+   - **尺寸预算**：`2560×1440` 只规定清晰度，不规定按钮大小。每条 Phase A 生图 prompt 必须写明控件像素（画布 `2560×1440` 上：四角圆形工具按钮直径 88–104px、资源胶囊高 80–96px、主 CTA 高 120–144px、次级按钮高 104–128px、按钮文字 36–48px），交付前逐页量取，超标重生成，严禁手游大拇指比例。
    - **Phase A**：先生成 `2560×1440` `P0` 空镜全出血底图（顶部与四角 HUD 区域强制留低对比净空区），再以同一张定稿 `P0` 为底合成 `P1..Pn` 整页母图，停下等待人工确认。
    - **Phase A.5（母图逐页三分类清点）**：Phase A 定稿后，逐页扫描全部视觉零件并 100% 归入 `CSS 四层立体容器` / `src/ui/icons.ts 纯单色线性 SVG` / `apps/<slug>/assets.manifest.json 彩色透明 WebP`（含一切双色以上彩色图标、花环角花、地图底图、完整主视觉、棋子与能量槽底座；对称装饰只出左半张，右半张 CSS `scaleX(-1)` 复用）。在 `assets.manifest.json` 中显式填明 `textureScale`（如 `2`）或精确 `sourceWidth` / `sourceHeight`，以此 JSON 作为唯一施工账本。
 
@@ -227,4 +228,8 @@ flowchart LR
      node scripts/compare-mockup.mjs --app <slug> --mockup visual/phase-a-en/webp/P2_start.webp --actual _artifacts/_screenshots/chromium/01-start.png
      ```
    - 必须读取 `_artifacts/_screenshots/mockup-diff/*-compare.png`（母图｜50% 洋葱皮｜差异热力图）与 `worstRegions` 九宫格报告，循环修正偏移坐标、缩水字号或缺失贴图直至静态版式轮廓重合。
+
+5. **多尺寸观感验收**
+   - CSS 容器尺寸须扣除切片透明安全边：容器尺寸 = 实体尺寸 ÷ (1 − 2 × padding)，禁止把带透明边的切片直接塞进实体尺寸盒子导致二次缩水。
+   - 四角 HUD 放在 `.hud > .metric / .hud-tools` 下继承 `--hud-scale` 封顶（默认 1.15）；E2E 必须产出 `960×540`、`1536×864`、`2560×1440` 三档截图，2K 下 48px 工具按钮屏幕高度 < 60px。
 ```

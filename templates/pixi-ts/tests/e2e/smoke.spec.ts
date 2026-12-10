@@ -91,6 +91,17 @@ test('six screens (loading -> start -> hud -> pause -> revive -> gameover), keyb
   await expect(page.locator('button[data-action="mute"]')).toHaveAttribute('aria-label', '静音');
   await page.evaluate(() => window.__GAME_TEST__?.start(123));
   expect(await page.evaluate(() => window.__GAME_TEST__?.getSnapshot().seed)).toBe(123);
+  const cssVar = (name: string): Promise<string> => page.evaluate((key) => document.documentElement.style.getPropertyValue(key), name);
+  // 门户内嵌窗口（960×540）：舞台与 HUD 同步 0.75x，HUD 不被额外放大
+  await page.setViewportSize({ width: 960, height: 540 });
+  await expect.poll(() => cssVar('--stage-scale')).toBe('0.7500');
+  expect(await cssVar('--hud-scale')).toBe('0.7500');
+  await screenshot('06-hud-960x540');
+  // 主流笔记本全屏（1536×864，即 1920×1080 @125% 系统缩放）：舞台 1.2x，HUD 封顶 1.15x
+  await page.setViewportSize({ width: 1536, height: 864 });
+  await expect.poll(() => cssVar('--stage-scale')).toBe('1.2000');
+  expect(await cssVar('--hud-scale')).toBe('1.1500');
+  await screenshot('07-hud-1536x864');
   // 21:9 超宽带鱼屏（2560×1080）：100% 视口全出血画布 + 1280×720 安全区按 1.5x 等比居中（x 偏移 320px，UI 不向边缘扯散）
   await page.setViewportSize({ width: 2560, height: 1080 });
   await expect(canvas).toHaveJSProperty('clientWidth', 2560);
@@ -101,6 +112,11 @@ test('six screens (loading -> start -> hud -> pause -> revive -> gameover), keyb
   await page.setViewportSize({ width: 2560, height: 1440 });
   await expect(canvas).toHaveJSProperty('clientHeight', 1440);
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--stage-scale'))).toBe('2.0000');
+  // HUD 尺寸预算回归：2K 全屏下舞台放大 2x，但 HUD 封顶 1.15x —— 48px 暂停按钮屏幕高度必须 < 60px（未封顶时会膨胀到 96px）
+  expect(await cssVar('--hud-scale')).toBe('1.1500');
+  const pauseBox = await page.getByRole('button', { name: '暂停', exact: true }).boundingBox();
+  expect(pauseBox?.height ?? 999).toBeLessThan(60);
+  await screenshot('08-hud-2560x1440');
   await canvas.click();
   await expect.poll(() => page.evaluate(() => window.__GAME_TEST__?.getSnapshot().score)).toBe(1);
   // 窄屏/移动端视口（320×568）检验

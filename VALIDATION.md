@@ -3,6 +3,15 @@
 日期：2026-12-10（Asia/Shanghai）。工作目录：`D:/Codex-Game-Development-bot`。
 环境：Windows / Node.js v25.2.1 / pnpm 11.25.0。
 
+## PC 门户 UI 尺寸预算、四角 HUD 缩放上限与多尺寸观感验收（v1.6.0 · 2026-12-10）
+
+1. **背景**：`2560×1440` 母图只规定清晰度（@2x），游戏等比铺满窗口后控件占屏比例与母图一致；AI 母图默认手游比例（主按钮约占画面高度 14%），导致笔记本全屏按钮过大。
+2. **改动**：
+   - `skills/polish/game-ui-ux.md` 新增 PC 门户 UI 尺寸预算表（四角工具按钮直径 44–52px、资源胶囊高 40–48px、主 CTA 高 60–72px、次级按钮 52–64px、文字 16–24px，母图像素 ×2）；`AGENTS.md`、`pipeline/01-03_design_spec.md`（`02_ART_UI_SPEC.md` 模板新增尺寸预算表字段，Codex 强制执行指令新增「生图 prompt 写明控件像素」与「多尺寸观感验收 / 扣除切片透明边」）、`docs/UI_FLOW.md`、`docs/ARCHITECTURE.md` 同步。
+   - `templates/pixi-ts`：`GameAppOptions.hudMaxScale`（默认 1.15），`Viewport.hudScale`，CSS 变量 `--hud-scale` / `--hud-counter`；`.hud > .metric / .hud-tools` 贴角锚定并封顶，玩法区与弹窗仍等比铺满。
+   - E2E 新增 `06-hud-960x540`、`07-hud-1536x864`、`08-hud-2560x1440` 三档截图，并断言 960×540 下 HUD 0.75x、1536×864 下 HUD 封顶 1.15x、2K 下 48px 暂停按钮屏幕高度 < 60px。
+3. **结果**：`typecheck` 通过；单元测试 **19/19 通过**；工具链集成测试 **6/6 通过**；`test:e2e`（Desktop Chromium + Pixel 7）**2/2 通过**，三档截图人工核验：2K 全屏下舞台放大 2x、四角 HUD 封顶 1.15x；`verify-assets --mode whitebox` 违规 **0**；生产构建 17 个文件，JS **724084 bytes**、总产物 **779938 bytes**，`audit-perf` 违规 **0**；`test:production` 子路径验证通过。
+
 ## 商业门户全分辨率（1280/1680/2560/4K）高清抗锯齿与防模糊升级验收（v1.5.0 · 2026-12-10）
 
 1. **离线切图引擎与运行时渲染双端高清升级**：

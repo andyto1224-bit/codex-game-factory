@@ -4,6 +4,8 @@ import type { Container } from 'pixi.js';
 export interface Viewport {
   width: number; height: number; dpr: number;
   safe: { x: number; y: number; width: number; height: number; scale: number };
+  /** 四角 HUD 的实际缩放倍率 = min(safe.scale, hudMaxScale)；Pixi 场景内的 HUD 也应按此值缩放，避免大屏/笔记本全屏时按钮过大。 */
+  hudScale?: number;
 }
 export interface SceneContext { world: Container; background: Container; viewport: Viewport }
 /** exit 必须清理本场景监听、Tween 和显示对象；共享缓存贴图由资源所有者管理。 */
