@@ -24,6 +24,7 @@ export class GameApp {
   private paused = false;
   private hidden = document.hidden;
   private contextLost = false;
+  private capAt2K = false;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -47,6 +48,7 @@ export class GameApp {
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       backgroundColor: '#edf7ff', preference: 'webgl', autoStart: false,
     });
+    this.capAt2K = this.shouldCapAt2K();
     this.initialized = true;
     if (this.destroyed) { this.pixi.destroy(false, { children: true }); return; }
     this.pixi.stage.addChild(this.background, this.world);
@@ -111,6 +113,26 @@ export class GameApp {
     else this.pixi.start();
     if (!this.contextLost) this.pixi.render();
   }
+  private shouldCapAt2K(): boolean {
+    if (typeof navigator !== 'undefined' && navigator.webdriver) return true;
+    if (
+      typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(pointer: coarse)').matches
+      && !window.matchMedia('(pointer: fine)').matches
+    ) {
+      return true;
+    }
+    try {
+      const gl = this.canvas.getContext('webgl2') ?? this.canvas.getContext('webgl');
+      if (!gl) return false;
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const renderer = String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+      return /swiftshader|llvmpipe|software|basic render driver/i.test(renderer);
+    } catch {
+      return false;
+    }
+  }
   private measure(): Viewport {
     // autoDensity 会写入画布内联尺寸；测量外层 shell，避免旧尺寸反向污染布局。
     const { width, height } = (this.canvas.parentElement ?? this.canvas).getBoundingClientRect();
@@ -124,15 +146,17 @@ export class GameApp {
     const cssWidth = Math.max(1, width);
     const cssHeight = Math.max(1, height);
     const rawDpr = Math.min(window.devicePixelRatio || 1, 2);
-    // 物理渲染长边封顶 2560px（2K）：保证 1280×720 小窗享 2x 超采样，同时防止 2K 全屏叠加高 DPR 飙升至 5K 拖垮核显帧率。
-    const dpr = Math.max(1, Math.min(rawDpr, 2560 / Math.max(cssWidth, cssHeight)));
+    // 桌面真实显卡放开至 3840px（4K 原生超清，解决 1680/2560 高缩放屏 DPR 被压回 1 发糊）；移动端/软件渲染/无头测试封顶 2560px 保帧率。
+    const maxPhysicalSide = this.capAt2K ? 2560 : 3840;
+    const dpr = Math.max(1, Math.min(rawDpr, maxPhysicalSide / Math.max(cssWidth, cssHeight)));
+    const snap = (value: number): number => Math.round(value * dpr) / dpr;
     return {
       width: cssWidth,
       height: cssHeight,
       dpr,
       safe: {
-        x: left + (usableWidth - this.designWidth * scale) / 2,
-        y: top + (usableHeight - this.designHeight * scale) / 2,
+        x: snap(left + (usableWidth - this.designWidth * scale) / 2),
+        y: snap(top + (usableHeight - this.designHeight * scale) / 2),
         width: this.designWidth,
         height: this.designHeight,
         scale,

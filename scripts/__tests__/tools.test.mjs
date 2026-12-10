@@ -127,6 +127,9 @@ test('audit fails on transitive state violations, absolute paths, debug residue 
   await writeFile(path.join(directory, 'dist', 'main.js'), 'window.__GAME_TEST__ = {};');
   await assert.rejects(auditProject({ app: name }), /audit failed/);
   await writeFile(path.join(directory, 'dist', 'main.js'), 'console.log("ok")');
+  await writeFile(path.join(directory, 'src', 'blur.css'), '#ui-root { transform: translate3d(0, 0, 0) scale(1.5); }');
+  await assert.rejects(auditProject({ app: name }), /audit failed/);
+  await rm(path.join(directory, 'src', 'blur.css'));
   await assert.rejects(auditProject({ app: name, 'max-js-bytes': '1' }), /audit failed/);
   await assert.rejects(auditProject({ app: name, 'max-total-bytes': '1' }), /audit failed/);
 });
@@ -200,7 +203,7 @@ test('fit-asset removes corner background while preserving inner highlights, ali
   await writeFile(path.join(directory, 'assets.manifest.json'), JSON.stringify({
     version: 1,
     assets: [
-      { id: 'background', path: 'assets/bg.png', width: 160, height: 90, anchor: [0.5, 0.5], bleed: true, color: '#d9efff' },
+      { id: 'background', path: 'assets/bg.png', width: 160, height: 90, textureScale: 2, anchor: [0.5, 0.5], bleed: true, color: '#d9efff' },
       { id: 'hero_a', path: 'assets/hero_a.png', width: 48, height: 48, textureScale: 2, anchor: [0.5, 0.5], color: '#ffcc4d' },
       { id: 'hero_b', path: 'assets/hero_b.png', width: 48, height: 48, sourceWidth: 96, sourceHeight: 96, anchor: [0.5, 0.5], color: '#3b8cff' },
     ],
@@ -269,6 +272,28 @@ test('fit-asset removes corner background while preserving inner highlights, ali
   // 3. 正式资产全部就位后，production 验收零违规通过
   const prodReport = await verifyAssets({ app: name, mode: 'production' });
   assert.equal(prodReport.violations.length, 0);
+
+  // 3b. 验证 < @2x 欠分辨率贴图（如 48x48 逻辑只给 60x60 = 1.25x）在 production 模式下被拦截
+  await writeFile(path.join(directory, 'assets.manifest.json'), JSON.stringify({
+    version: 1,
+    assets: [
+      { id: 'background', path: 'assets/bg.png', width: 160, height: 90, textureScale: 2, anchor: [0.5, 0.5], bleed: true, color: '#d9efff' },
+      { id: 'hero_a', path: 'assets/hero_a.png', width: 48, height: 48, sourceWidth: 60, sourceHeight: 60, anchor: [0.5, 0.5], color: '#ffcc4d' },
+      { id: 'hero_b', path: 'assets/hero_b.png', width: 48, height: 48, sourceWidth: 96, sourceHeight: 96, anchor: [0.5, 0.5], color: '#3b8cff' },
+    ],
+  }));
+  await fitAsset({ app: name, id: 'hero_a', in: 'visual/raw/hero_a.png', 'remove-bg': 'corner' });
+  await assert.rejects(verifyAssets({ app: name, mode: 'production' }), /Asset verification failed/);
+
+  // 恢复 @2x 清单继续后续负向断言
+  await writeFile(path.join(directory, 'assets.manifest.json'), JSON.stringify({
+    version: 1,
+    assets: [
+      { id: 'background', path: 'assets/bg.png', width: 160, height: 90, textureScale: 2, anchor: [0.5, 0.5], bleed: true, color: '#d9efff' },
+      { id: 'hero_a', path: 'assets/hero_a.png', width: 48, height: 48, textureScale: 2, anchor: [0.5, 0.5], color: '#ffcc4d' },
+      { id: 'hero_b', path: 'assets/hero_b.png', width: 48, height: 48, sourceWidth: 96, sourceHeight: 96, anchor: [0.5, 0.5], color: '#3b8cff' },
+    ],
+  }));
 
   // 4. 负向拦截断言：孤儿文件、错尺寸、贴边裁切、缺文件、VP8X 头解析
   const orphan = path.join(directory, 'public', 'assets', 'orphan.png');

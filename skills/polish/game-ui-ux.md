@@ -1,7 +1,7 @@
 # 明亮休闲游戏 UI / UX
 
 - 商业标准视口架构（**100% 视口全出血背景 + `1280×720` 安全区等比缩放**）：`#game-shell` 与 `#game-canvas` 铺满 `100dvw × 100dvh`，背景图（推荐 `2560×1440` 无边框全出血底图，清单标记 `"bleed": true`）按 `cover` 铺满全视口，不将重要目标放在边缘裁切区；严禁把外层容器锁死为带留白的固定小框。
-- DOM `#ui-root` 叠在 Canvas `#game-canvas` 上，固定为 `1280×720` 逻辑尺寸并通过 `--stage-x / --stage-y / --stage-scale`（`transform-origin: 0 0`）与 Canvas `world` 安全区像素级重合等比缩放，避免 21:9 超宽屏下左右 HUD 扯散到屏幕边缘；根节点 `pointer-events: none`，按钮/面板局部 `pointer-events: auto`，需要全视口半透明遮罩的弹窗可用 `box-shadow: 0 0 0 100vmax` 外扩覆盖全出血区。
+- DOM `#ui-root` 叠在 Canvas `#game-canvas` 上，固定为 `1280×720` 逻辑尺寸并通过 `left: var(--stage-x); top: var(--stage-y); transform: scale(var(--stage-scale))`（`transform-origin: 0 0`，坐标按物理设备像素取整）与 Canvas `world` 安全区像素级重合等比缩放，避免 21:9 超宽屏下左右 HUD 扯散到屏幕边缘；**严禁在 `#ui-root` 上使用 `translate3d`、`translateZ` 或 `will-change: transform`**（会触发浏览器冻结 1x 位图合成缓存，导致 1680/2560 高分屏下文字与 `@2x` 图片被拉伸发糊，由 `audit-perf.mjs` 静态拦截）；根节点 `pointer-events: none`，按钮/面板局部 `pointer-events: auto`，需要全视口半透明遮罩的弹窗可用 `box-shadow: 0 0 0 100vmax` 外扩覆盖全出血区。
 - 明亮 tokens 基线：背景 `#edf7ff`、面板 `#ffffff`、主色 `#4285f4`、强调 `#ffcc4d`、正文 `#203552`、次级 `#60748b`、圆角 20px；通过 CSS 变量管理，正文对比度需可读。
 - 3D 按钮用底部 5px 阴影，具备清晰的 PC 鼠标 `:hover` 高亮反馈，按下位移并缩短阴影；触控目标至少 44px，键盘焦点清晰，提供标准 PC 快捷键（如 `Space`/`Enter` 确认、`Esc`/`P` 暂停、`R` 重开、`M` 静音、`F` 全屏），GSAP 动画尊重 `prefers-reduced-motion`。
 - 数字统一 `font-variant-numeric: tabular-nums`。顶栏 HUD 最多三组信息（如核心分数 + 右上静音/全屏/暂停工具组），避免密集图标；svg 图标集中封装并有 accessible label。

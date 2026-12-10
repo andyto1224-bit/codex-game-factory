@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { ROOT, cli, exists, isMain, parseArgs, projectPath, readJson, safePath } from './lib/common.mjs';
-import { encodeRgbaPng, resizeRgba, tryDecodePng } from './compare-mockup.mjs';
+import { encodeRgbaPng, tryDecodePng } from './compare-mockup.mjs';
 
 function resizeNearestRgba(src, srcW, srcH, dstW, dstH) {
   if (srcW === dstW && srcH === dstH) return src;
@@ -24,8 +24,129 @@ function resizeNearestRgba(src, srcW, srcH, dstW, dstH) {
 }
 
 /**
- * 从画布四边发起 BFS 泛洪抠底（保护角色闭合描边内部的白色高光/眼白不被误删）：
- * 支持 corner（自动取四角背景色，兼容双色灰白假棋盘格）、white、black。
+ * 商业级预乘 Alpha 精确面积积分重采样（Premultiplied-Alpha Analytic Box/Area Integration + Unsharp Mask）：
+ * - 彻底解决 1024×1024 大幅缩小至 96px~192px 时普通双线性插值跳过 85%+ 像素导致的阶梯狗牙锯齿；
+ * - 全程在 (R*A, G*A, B*A, A) 预乘空间积分，A=0 透明区权重严格为 0，绝不向深色描边渗入白色杂边；
+ * - 大幅降采样（>1.8x）后对不透明主体内部施加轻度细节微锐化，保持牌面花纹/文字笔锋锐利且不破坏外缘平滑抗锯齿。
+ */
+export function resamplePremultipliedRgba(src, srcW, srcH, dstW, dstH, sharpen = true) {
+  if (srcW === dstW && srcH === dstH) return new Uint8Array(src);
+  const dst = new Uint8Array(dstW * dstH * 4);
+  const scaleX = srcW / dstW;
+  const scaleY = srcH / dstH;
+
+  if (scaleX <= 1 && scaleY <= 1) {
+    // 放大路径：预乘 Alpha 双线性插值，防止透明边界渗色
+    for (let y = 0; y < dstH; y += 1) {
+      const sy = Math.min(srcH - 1, Math.max(0, (y + 0.5) * scaleY - 0.5));
+      const y0 = Math.floor(sy);
+      const y1 = Math.min(srcH - 1, y0 + 1);
+      const wy = sy - y0;
+      for (let x = 0; x < dstW; x += 1) {
+        const sx = Math.min(srcW - 1, Math.max(0, (x + 0.5) * scaleX - 0.5));
+        const x0 = Math.floor(sx);
+        const x1 = Math.min(srcW - 1, x0 + 1);
+        const wx = sx - x0;
+        const idx = [(y0 * srcW + x0) * 4, (y0 * srcW + x1) * 4, (y1 * srcW + x0) * 4, (y1 * srcW + x1) * 4];
+        const w = [(1 - wx) * (1 - wy), wx * (1 - wy), (1 - wx) * wy, wx * wy];
+        let pr = 0; let pg = 0; let pb = 0; let pa = 0;
+        for (let k = 0; k < 4; k += 1) {
+          const a = (src[idx[k] + 3] / 255) * w[k];
+          pr += src[idx[k]] * a;
+          pg += src[idx[k] + 1] * a;
+          pb += src[idx[k] + 2] * a;
+          pa += a;
+        }
+        const out = (y * dstW + x) * 4;
+        if (pa > 1e-5) {
+          dst[out] = Math.min(255, Math.max(0, Math.round(pr / pa)));
+          dst[out + 1] = Math.min(255, Math.max(0, Math.round(pg / pa)));
+          dst[out + 2] = Math.min(255, Math.max(0, Math.round(pb / pa)));
+          dst[out + 3] = Math.min(255, Math.max(0, Math.round(pa * 255)));
+        }
+      }
+    }
+    return dst;
+  }
+
+  // 降采样路径：精确计算每个目标像素覆盖的源图像矩形面积权重，100% 积分所有源像素能量
+  const filterScaleX = Math.max(1, scaleX);
+  const filterScaleY = Math.max(1, scaleY);
+  for (let y = 0; y < dstH; y += 1) {
+    const srcY0 = y * scaleY;
+    const srcY1 = srcY0 + filterScaleY;
+    const iy0 = Math.max(0, Math.floor(srcY0));
+    const iy1 = Math.min(srcH - 1, Math.ceil(srcY1) - 1);
+    for (let x = 0; x < dstW; x += 1) {
+      const srcX0 = x * scaleX;
+      const srcX1 = srcX0 + filterScaleX;
+      const ix0 = Math.max(0, Math.floor(srcX0));
+      const ix1 = Math.min(srcW - 1, Math.ceil(srcX1) - 1);
+
+      let sumArea = 0;
+      let sumAlphaArea = 0;
+      let sumR = 0;
+      let sumG = 0;
+      let sumB = 0;
+
+      for (let sy = iy0; sy <= iy1; sy += 1) {
+        const wy = Math.min(sy + 1, srcY1) - Math.max(sy, srcY0);
+        if (wy <= 0) continue;
+        const rowBase = sy * srcW;
+        for (let sx = ix0; sx <= ix1; sx += 1) {
+          const wx = Math.min(sx + 1, srcX1) - Math.max(sx, srcX0);
+          if (wx <= 0) continue;
+          const area = wx * wy;
+          const off = (rowBase + sx) * 4;
+          const aNorm = src[off + 3] / 255;
+          const wa = area * aNorm;
+          sumArea += area;
+          sumAlphaArea += wa;
+          sumR += src[off] * wa;
+          sumG += src[off + 1] * wa;
+          sumB += src[off + 2] * wa;
+        }
+      }
+
+      const out = (y * dstW + x) * 4;
+      if (sumAlphaArea > 1e-5 && sumArea > 0) {
+        dst[out] = Math.min(255, Math.max(0, Math.round(sumR / sumAlphaArea)));
+        dst[out + 1] = Math.min(255, Math.max(0, Math.round(sumG / sumAlphaArea)));
+        dst[out + 2] = Math.min(255, Math.max(0, Math.round(sumB / sumAlphaArea)));
+        dst[out + 3] = Math.min(255, Math.max(0, Math.round((sumAlphaArea / sumArea) * 255)));
+      }
+    }
+  }
+
+  // 对 >1.8x 降采样的内部全不透明区域施加轻度 Unsharp Mask（0.16），恢复细线条清晰度且不触碰外缘 Alpha 抗锯齿带
+  if (sharpen && Math.max(scaleX, scaleY) > 1.8 && dstW >= 16 && dstH >= 16) {
+    const amount = 0.16;
+    const sharpened = new Uint8Array(dst);
+    for (let y = 1; y < dstH - 1; y += 1) {
+      for (let x = 1; x < dstW - 1; x += 1) {
+        const c = (y * dstW + x) * 4;
+        if (dst[c + 3] < 245) continue;
+        const top = ((y - 1) * dstW + x) * 4;
+        const bot = ((y + 1) * dstW + x) * 4;
+        const lft = (y * dstW + (x - 1)) * 4;
+        const rgt = (y * dstW + (x + 1)) * 4;
+        if (dst[top + 3] < 220 || dst[bot + 3] < 220 || dst[lft + 3] < 220 || dst[rgt + 3] < 220) continue;
+        for (let ch = 0; ch < 3; ch += 1) {
+          const avg = (dst[top + ch] + dst[bot + ch] + dst[lft + ch] + dst[rgt + ch]) * 0.25;
+          const val = Math.round(dst[c + ch] + (dst[c + ch] - avg) * amount);
+          sharpened[c + ch] = val < 0 ? 0 : (val > 255 ? 255 : val);
+        }
+      }
+    }
+    return sharpened;
+  }
+  return dst;
+}
+
+/**
+ * 从画布四边发起 BFS 泛洪抠底 + 2px 连续 Smoothstep 抗锯齿软遮罩 + 边缘背景色去污（Color Decontamination）：
+ * - 保护角色闭合描边内部的白色高光/眼白不被误删；
+ * - 彻底剥离描边外缘混入的白色/浅色背景成分，消除一刀切阶梯锯齿与白毛边。
  */
 export function removeCornerBackground(rgba, width, height, mode = 'corner', tolerance = 28) {
   const out = new Uint8Array(rgba);
@@ -52,11 +173,20 @@ export function removeCornerBackground(rgba, width, height, mode = 'corner', tol
     throw new Error(`Invalid --remove-bg mode: ${mode} (expected none, corner, white, black)`);
   }
 
-  const matchesSeed = (off, tol) => {
+  const nearestSeedAndDist = (off) => {
     const r = out[off];
     const g = out[off + 1];
     const b = out[off + 2];
-    return seeds.some((s) => Math.max(Math.abs(r - s[0]), Math.abs(g - s[1]), Math.abs(b - s[2])) <= tol);
+    let bestSeed = seeds[0];
+    let bestDist = Infinity;
+    for (const s of seeds) {
+      const d = Math.max(Math.abs(r - s[0]), Math.abs(g - s[1]), Math.abs(b - s[2]));
+      if (d < bestDist) {
+        bestDist = d;
+        bestSeed = s;
+      }
+    }
+    return { seed: bestSeed, dist: bestDist };
   };
 
   const total = width * height;
@@ -69,7 +199,7 @@ export function removeCornerBackground(rgba, width, height, mode = 'corner', tol
     const idx = y * width + x;
     if (visited[idx]) return;
     const off = idx * 4;
-    if (out[off + 3] <= 16 || matchesSeed(off, tolerance)) {
+    if (out[off + 3] <= 16 || nearestSeedAndDist(off).dist <= tolerance) {
       visited[idx] = 1;
       queue[tail++] = idx;
     }
@@ -86,7 +216,11 @@ export function removeCornerBackground(rgba, width, height, mode = 'corner', tol
 
   while (head < tail) {
     const idx = queue[head++];
-    out[idx * 4 + 3] = 0;
+    const off = idx * 4;
+    out[off] = 0;
+    out[off + 1] = 0;
+    out[off + 2] = 0;
+    out[off + 3] = 0;
     const x = idx % width;
     const y = (idx - x) / width;
     if (x > 0) tryEnqueue(x - 1, y);
@@ -95,20 +229,38 @@ export function removeCornerBackground(rgba, width, height, mode = 'corner', tol
     if (y + 1 < height) tryEnqueue(x, y + 1);
   }
 
-  // 对紧邻背景外缘的 1px 抗锯齿杂边做柔和半透明羽化，消除白边锯齿
-  const featherTol = Math.round(tolerance * 1.65);
+  // 对紧邻背景外缘的 2px 抗锯齿过渡带计算连续 Smoothstep Alpha 并执行前景色彩去污（剥离白底混色）
+  const rampMax = Math.max(tolerance + 18, Math.round(tolerance * 2.5));
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const idx = y * width + x;
       if (visited[idx]) continue;
-      const touchesCleared = (
-        (x > 0 && visited[idx - 1])
-        || (x + 1 < width && visited[idx + 1])
-        || (y > 0 && visited[idx - width])
-        || (y + 1 < height && visited[idx + width])
-      );
-      if (touchesCleared && matchesSeed(idx * 4, featherTol)) {
-        out[idx * 4 + 3] = Math.min(out[idx * 4 + 3], 96);
+      let minBgDist = 3;
+      for (let dy = -2; dy <= 2; dy += 1) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= height) continue;
+        for (let dx = -2; dx <= 2; dx += 1) {
+          const nx = x + dx;
+          if (nx < 0 || nx >= width || !visited[ny * width + nx]) continue;
+          const cheb = Math.max(Math.abs(dx), Math.abs(dy));
+          if (cheb < minBgDist) minBgDist = cheb;
+        }
+      }
+      if (minBgDist > 2) continue;
+      const off = idx * 4;
+      const { seed, dist } = nearestSeedAndDist(off);
+      if (dist >= rampMax) continue;
+      const rawT = Math.max(0, Math.min(1, (dist - tolerance) / Math.max(1, rampMax - tolerance)));
+      const smoothT = rawT * rawT * (3 - 2 * rawT);
+      const distFloor = minBgDist === 2 ? Math.max(smoothT, 0.55) : smoothT;
+      const newAlpha = Math.round(out[off + 3] * distFloor);
+      out[off + 3] = newAlpha;
+      if (newAlpha > 0 && newAlpha < 248) {
+        const aFactor = Math.max(0.2, newAlpha / 255);
+        for (let ch = 0; ch < 3; ch += 1) {
+          const decontam = Math.round((out[off + ch] - seed[ch] * (1 - aFactor)) / aFactor);
+          out[off + ch] = decontam < 0 ? 0 : (decontam > 255 ? 255 : decontam);
+        }
       }
     }
   }
@@ -151,7 +303,7 @@ export function fitRgbaToCanvas(srcRgba, srcW, srcH, {
   scaleMode = 'linear',
   bounds = null,
 }) {
-  const resizeFn = scaleMode === 'nearest' ? resizeNearestRgba : resizeRgba;
+  const resizeFn = scaleMode === 'nearest' ? resizeNearestRgba : resamplePremultipliedRgba;
   if (mode === 'cover') {
     const scale = Math.max(dstW / srcW, dstH / srcH);
     const scaledW = Math.max(dstW, Math.round(srcW * scale));

@@ -124,6 +124,9 @@ export async function auditProject(args) {
     if (!/\.(?:html|css|svg|json)$/.test(file)) continue;
     const content = await readFile(file, 'utf8');
     if (/(?:src|href|poster|srcset)\s*=\s*["']\s*\/|url\(\s*["']?\/|"(?:path|src|url)"\s*:\s*"\//i.test(content)) violations.add(`${path.relative(project, file)} Absolute resource URL`);
+    if (/\.css$/i.test(file) && /#ui-root\s*\{[^}]*(?:translate3d|translateZ|will-change\s*:\s*transform)/is.test(content)) {
+      violations.add(`${path.relative(project, file)} Forbidden 3D layer promotion on #ui-root (freezes 1x bitmap raster cache and blurs 1680/2560 HiDPI UI; use left/top + 2D scale only)`);
+    }
   }
   if (jsBytes > maxJs) violations.add(`JavaScript budget exceeded: ${jsBytes} > ${maxJs}`);
   if (totalBytes > maxTotal) violations.add(`Total resource budget exceeded: ${totalBytes} > ${maxTotal}`);

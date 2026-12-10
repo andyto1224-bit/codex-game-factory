@@ -2,7 +2,7 @@
 
 **ROSGames 官方网站：[https://www.rosgames.com/](https://www.rosgames.com/)**
 
-代码仓库：[andyto1224-bit/codex-game-factory](https://github.com/andyto1224-bit/codex-game-factory) · 问题反馈：[GitHub Issues](https://github.com/andyto1224-bit/codex-game-factory/issues) · 当前封板版本：`v1.4.0`（初始基线：[`v1.0.0`](https://github.com/andyto1224-bit/codex-game-factory/tree/v1.0.0)）
+代码仓库：[andyto1224-bit/codex-game-factory](https://github.com/andyto1224-bit/codex-game-factory) · 问题反馈：[GitHub Issues](https://github.com/andyto1224-bit/codex-game-factory/issues) · 当前封板版本：`v1.5.0`（初始基线：[`v1.0.0`](https://github.com/andyto1224-bit/codex-game-factory/tree/v1.0.0)）
 
 面向 PC 网页游戏门户（ROSGames / CloudArcade，16:9 横屏优先并兼容移动端）的 pnpm Monorepo 工厂母体：共享 TypeScript 内核、PixiJS v8 薄壳、四阶段人审协议及跨平台 Node ESM 工具链。
 

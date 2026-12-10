@@ -274,6 +274,16 @@ export async function verifyAssets(args) {
         }
       }
 
+      if (mode === 'production' && asset.scaleMode !== 'nearest' && asset.allow1x !== true) {
+        const minHiDpiW = fullBleed ? Math.min(2560, asset.width * 2) : Math.min(4096, asset.width * 2);
+        const minHiDpiH = fullBleed ? Math.min(1440, asset.height * 2) : Math.min(4096, asset.height * 2);
+        if (header.width < minHiDpiW || header.height < minHiDpiH) {
+          violations.push(
+            `${asset.id} (${normRel}): under-resolution for 1680/2560 HiDPI screens — logical ${asset.width}x${asset.height} requires >= @2x (${minHiDpiW}x${minHiDpiH}), got ${header.width}x${header.height}`,
+          );
+        }
+      }
+
       if (!fullBleed) {
         if (!header.hasAlpha) {
           violations.push(`${asset.id} (${normRel}): missing Alpha channel in ${header.format.toUpperCase()} header (opaque background)`);

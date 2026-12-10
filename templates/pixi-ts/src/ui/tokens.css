@@ -21,6 +21,8 @@
   --stage-scale: 1;
   background: var(--color-bg);
   color: var(--color-text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
@@ -28,8 +30,9 @@ button { font: inherit; }
 /* 100% 视口全出血外壳与画布（禁止锁成固定像素小框外露留白） */
 #game-shell { position: relative; width: 100vw; height: 100vh; width: 100dvw; height: 100dvh; overflow: hidden; }
 #game-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-/* 1280×720 安全区等比缩放舞台（与 Pixi world 坐标系像素级对齐） */
+/* 1280×720 安全区等比缩放舞台：严禁在 #ui-root 上加 translate3d / translateZ / will-change: transform，否则浏览器会冻结 1x 位图缓存导致 1680/2560 高分屏文字与切片发糊 */
 #ui-root { position: absolute; left: var(--stage-x, 0px); top: var(--stage-y, 0px); width: var(--stage-width, 1280px); height: var(--stage-height, 720px); transform: scale(var(--stage-scale, 1)); transform-origin: 0 0; pointer-events: none; padding: 16px 24px 20px; }
+#ui-root img { display: block; max-width: 100%; image-rendering: -webkit-optimize-contrast; }
 .screen { position: absolute; inset: 0; display: grid; place-items: center; background: #102a431a; box-shadow: 0 0 0 100vmax #102a431a; }
 .panel { pointer-events: auto; width: min(100%, 420px); padding: 28px 30px; border: 2px solid #fff; border-radius: var(--radius-panel); background: #fffffff4; box-shadow: 0 16px 46px #20355226; text-align: center; }
 .eyebrow { font-size: 12px; letter-spacing: 3px; color: var(--color-muted); }

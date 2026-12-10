@@ -56,8 +56,8 @@ node scripts/fit-asset.mjs --app star-demo --group visual/raw/cores-group.json
 | `--id` | 推荐：直接传 `assets.manifest.json` 中的 `id`，自动推导目标像素宽高、`public/assets/...` 输出路径、`cover`/`contain` 模式及 `scaleMode` |
 | `--in` | 单张模式的源图片路径（支持 `.png` / `.webp` / `.jpg` / `.svg`） |
 | `--out` / `--width` / `--height` | 未传 `--id` 时必填，显式指定目标输出路径（`.webp` 或 `.png`）与精确像素尺寸 |
-| `--remove-bg` | 默认 `none`；可选 `corner`（从画布四边发起 BFS 泛洪抠底并做 1px 边缘柔化，自动兼容灰白双色假棋盘格且**绝不误删闭合描边内部的白色眼高光**）、`white`、`black` |
-| `--padding` | `contain` 模式四周强制预留的透明安全边距比例（`0–0.45`，默认 `0.08` 即四周各留 8% 纯透明边） |
+| `--remove-bg` | 默认 `none`；可选 `corner`（从画布四边发起 BFS 泛洪抠底 + **2px Smoothstep 抗锯齿软遮罩 + 边缘背景色彩去污**，彻底消除白毛边与阶梯狗牙，且**绝不误删闭合描边内部的白色眼高光**）、`white`、`black` |
+| `--padding` | `contain` 模式四周强制预留的透明安全边距比例（`0–0.45`，默认 `0.08` 即四周各留 8% 纯透明边）；缩图内核采用**预乘 Alpha 面积积分（Premultiplied Area Integration）+ 内部微锐化**，将 `1024px` 缩至 `96px` 小图也零欠采样锯齿 |
 | `--group` | 批量同组对位配置 JSON（`{ padding?, removeBg?, items: [{ id, in }] }`），对同尺寸画布原图取联合包围盒与同一缩放倍率导出 |
 
 ## verify-assets.mjs · 资产防漏、精确像素尺寸与真透明边硬门禁
@@ -79,7 +79,7 @@ node scripts/verify-assets.mjs --app star-demo --mode whitebox
 逐项执行 6 道二进制与像素硬核验：
 1. **双向防漏检**：`assets.manifest.json` 登记项缺文件报错；`public/assets/` 下存在未登记孤儿文件同样报错（防止文件名拼写错位）；
 2. **零占位残留**：`production` 模式下精确识别并拦截未替换的白盒占位图；
-3. **像素宽高 1px 不差**：直接解析 RFC 9649 WebP（`VP8X` / `VP8L` / `VP8 `）与 PNG `IHDR` 二进制头，物理像素必须严格等于 `sourceWidth × sourceHeight` 或 `width * textureScale × height * textureScale`；
+3. **像素宽高 1px 不差 + `@2x` 高清底线**：直接解析 RFC 9649 WebP（`VP8X` / `VP8L` / `VP8 `）与 PNG `IHDR` 二进制头，物理像素必须严格等于 `sourceWidth × sourceHeight` 或 `width * textureScale × height * textureScale`，且 `production` 模式下非像素风贴图物理尺寸必须 **`>= @2x` 逻辑宽高**（防止 `1.25x` 欠采样大图在 `1680`/`2560` 高分屏放大发糊；低频柔光图可设 `"allow1x": true` 豁免）；
 4. **真 Alpha 透明与假透明底拦截**：非 `bleed` 位图头必须含 Alpha 标志位，且四角像素透明（揪出忘记抠底的白底图与灰白假棋盘格）；
 5. **防一刀切裁边与防空图**：非 `bleed`（且未设 `allowEdgeBleed: true`）精灵最外圈 `1px` 四边若超过 25% 不透明则判定为贴边裁切，提示用 `fit-asset.mjs` 重切；可见像素 `<0.4%` 判定为空白废图；
 6. **体积与 `≤4096px` 硬件上限校验**。

@@ -20,6 +20,8 @@ export interface ManifestAssetEntry {
   readonly maxBytes?: number;
   /** 是否允许主体贴靠画布边缘（如角花装饰、半身贴边立绘；默认 false 要求四周保留透明安全边距）。 */
   readonly allowEdgeBleed?: boolean;
+  /** 是否豁免 @2x 高分屏物理像素底线（仅柔光背景雾等低频贴图可设 true；默认 false 强制 >=2x 保证 1680/2560 屏清晰）。 */
+  readonly allow1x?: boolean;
   /** 是否为 100% 视口全出血背景图（无圆角边框裁切，按 cover 铺满整个视口）。 */
   readonly bleed?: boolean;
   readonly color?: string;
@@ -43,6 +45,7 @@ export type PreloadProgressCallback = (loaded: number, total: number, progress: 
 async function loadAssetTexture(asset: ManifestAssetEntry): Promise<Texture> {
   const src = new URL(asset.path, document.baseURI).href;
   const scaleMode: SCALE_MODE = asset.scaleMode === 'nearest' ? 'nearest' : 'linear';
+  const isLinear = scaleMode === 'linear';
   const isSvg = /\.svg(?:[?#].*)?$/i.test(asset.path);
   const maxSide = Math.max(asset.width, asset.height);
   const svgResolution = maxSide <= 1280 ? 2 : 1;
@@ -50,7 +53,9 @@ async function loadAssetTexture(asset: ManifestAssetEntry): Promise<Texture> {
     src,
     data: {
       scaleMode,
-      autoGenerateMipmaps: scaleMode === 'linear',
+      mipmapFilter: isLinear ? 'linear' : 'nearest',
+      autoGenerateMipmaps: isLinear,
+      ...(isLinear ? { maxAnisotropy: 4 } : {}),
       ...(isSvg ? { resolution: svgResolution } : {}),
     },
   });

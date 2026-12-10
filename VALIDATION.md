@@ -3,6 +3,17 @@
 日期：2026-12-10（Asia/Shanghai）。工作目录：`D:/Codex-Game-Development-bot`。
 环境：Windows / Node.js v25.2.1 / pnpm 11.25.0。
 
+## 商业门户全分辨率（1280/1680/2560/4K）高清抗锯齿与防模糊升级验收（v1.5.0 · 2026-12-10）
+
+1. **离线切图引擎与运行时渲染双端高清升级**：
+   - `scripts/fit-asset.mjs`：将单步双线性缩图升级为 **预乘 Alpha 精确面积积分重采样（Premultiplied-Alpha Analytic Box/Area Integration）+ 内部微锐化（Unsharp Mask）**，消除 `1024×1024` 原图大幅缩小至小尺寸牌面/图标时的欠采样狗牙锯齿；将 `--remove-bg` 升级为 **2px 连续 Smoothstep 抗锯齿软遮罩 + 边缘背景色彩去污（Color Decontamination）**，剥离描边外缘白色混色且保护内部白色眼高光。
+   - `templates/pixi-ts`：`ManifestLoader.ts` 默认开启 **GPU 三线性 Mipmap（`mipmapFilter: 'linear'`）与 `4x` 硬件各向异性过滤（`maxAnisotropy: 4`）**；`GameApp.ts` 将桌面真实显卡物理渲染长边放开至 **`3840px`（4K 超清）**（移动端触屏、软件渲染器与无头自动化保持 `2560px` 保帧率）并将 `safe.x/y` 对齐物理像素网格；`tokens.css` 与 `audit-perf.mjs` 禁止在 `#ui-root` 上使用 `translate3d` / `will-change: transform` 冻结 1x 位图缓存。
+   - `scripts/verify-assets.mjs`：`production` 模式下新增 **`>= @2x`（2K 门户标准）物理像素密度硬底线**（像素风 `nearest` 或显式 `allow1x: true` 除外），自动拦截在 `1680`/`2560` 高分屏下会被放大发糊的欠分辨率贴图。
+2. **自动化测试、浏览器多分辨率 E2E 与静态审计结果**：
+   - `typecheck` 通过；单元测试 **19/19 通过**；工具链集成测试 `test:tools` **6/6 通过**（新增 `< @2x` 欠分辨率贴图拦截与 `#ui-root` `translate3d` 模糊陷阱静态审计断言）。
+   - `verify-assets --mode whitebox` 通过（违规数 **0**）；生产构建与 `audit-perf.mjs` 通过：17 个 dist 文件，JS 原始总量 **723852 bytes**，总产物 **779482 bytes**，违规数 **0**。
+   - `test:e2e`（Desktop Chromium + Pixel 7 移动模拟，覆盖 `1280×720`、`2560×1080`、`2560×1440` 与 `320×568`）**2/2 通过**；`/factory-check/` 子路径生产包验证 `test:production` 通过。
+
 ## 零返工素材抠底定寸管线与二进制防漏/错寸硬门禁验收（v1.4.0 · 2026-12-10）
 
 1. **新增自动化定寸工具与二进制验收门禁**：

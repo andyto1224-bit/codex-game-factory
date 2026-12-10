@@ -201,6 +201,7 @@ export async function generateAssets(args) {
     if (asset.sourceWidth !== undefined && (![asset.sourceWidth, asset.sourceHeight].every((size) => Number.isInteger(size) && size > 0 && size <= 4096))) throw new Error(`Invalid sourceWidth/sourceHeight: ${asset.id}`);
     if (asset.maxBytes !== undefined && (!Number.isInteger(asset.maxBytes) || asset.maxBytes <= 0)) throw new Error(`Invalid maxBytes: ${asset.id}`);
     if (asset.allowEdgeBleed !== undefined && typeof asset.allowEdgeBleed !== 'boolean') throw new Error(`Invalid allowEdgeBleed flag: ${asset.id}`);
+    if (asset.allow1x !== undefined && typeof asset.allow1x !== 'boolean') throw new Error(`Invalid allow1x flag: ${asset.id}`);
     const texScale = asset.textureScale ?? 1;
     const targetW = asset.sourceWidth ?? asset.width * texScale;
     const targetH = asset.sourceHeight ?? asset.height * texScale;
