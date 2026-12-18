@@ -340,7 +340,7 @@ test('audit-release blocks registered trademarks, hardcoded ad scripts, duplicat
   assert.equal(badCheck.violations.some((v) => v.includes('ca-pub')), true);
 });
 
-test('split-game-pack blocks unsealed games and supports incremental --app sync into existing pack', async () => {
+test('split-game-pack copies sealed games only, never touches mother originals, and preserves pack-owned compliance files', async () => {
   const g1 = await fixture();
   const g2 = await fixture();
   await initProject({ name: g1.name });
@@ -359,57 +359,47 @@ test('split-game-pack blocks unsealed games and supports incremental --app sync 
     return buf;
   };
 
-  for (const g of [g1, g2]) {
-    await mkdir(path.join(g.directory, 'promo'), { recursive: true });
-    await writeFile(path.join(g.directory, 'promo', 'promo-512x384.webp'), makeWebp(512, 384));
-    await writeFile(path.join(g.directory, 'promo', 'promo-512x512.webp'), makeWebp(512, 512));
-    // 将模板默认含看广告示例改写为纯无广告合规状态
-    const meta = JSON.parse(await readFile(path.join(g.directory, 'game.meta.json'), 'utf8'));
-    meta.adsEnabled = false;
-    await writeFile(path.join(g.directory, 'game.meta.json'), JSON.stringify(meta, null, 2));
-    const mainTs = await readFile(path.join(g.directory, 'src', 'main.ts'), 'utf8');
-    await writeFile(
-      path.join(g.directory, 'src', 'main.ts'),
-      mainTs.replace(/showRewardedAd/g, 'getLocale').replace(/data-action="revive"/g, 'data-action="noop"'),
-    );
-  }
-
   const tmpRoot = path.join(os.tmpdir(), `pack-test-${process.pid}-${Date.now()}`);
   const destDir = path.join(tmpRoot, 'games-pack-01');
+  const motherMainBefore = await readFile(path.join(g1.directory, 'src', 'main.ts'), 'utf8');
 
   try {
     // 1. 未封版（Stage 3 WAITING_FOR_HUMAN_GATE_2）必须被自动拦截，禁止误入分片仓
-    await writeFile(
-      path.join(g1.directory, '_artifacts', 'STATUS.md'),
-      '# STATUS\n- 当前阶段：Stage 3 · WAITING_FOR_HUMAN_GATE_2\n',
-    );
-    await assert.rejects(
-      splitGamePack({ pack: 'games-pack-01', app: g1.name, dest: destDir }),
-      /NOT completed Stage 4 final seal/,
-    );
+    await writeFile(path.join(g1.directory, '_artifacts', 'STATUS.md'), '# STATUS\n- 当前阶段：Stage 3 · WAITING_FOR_HUMAN_GATE_2\n');
+    await assert.rejects(splitGamePack({ pack: 'games-pack-01', app: g1.name, dest: destDir }), /NOT completed Stage 4 final seal/);
 
-    // 2. g1 达到 Stage 4 正式封版后首次入仓成功
-    await writeFile(
-      path.join(g1.directory, '_artifacts', 'STATUS.md'),
-      '# STATUS\n- 当前阶段：Stage 4 · Step 09–11 正式封版完成\n',
-    );
+    // 2. 封版后复制入仓：母仓未做合规也允许复制，但分仓副本上列出合规待办（缺缩略图等）
+    await writeFile(path.join(g1.directory, '_artifacts', 'STATUS.md'), '# STATUS\n- 当前阶段：Stage 4 · Step 09–11 正式封版完成\n');
     const res1 = await splitGamePack({ pack: 'games-pack-01', app: g1.name, dest: destDir });
     assert.equal(res1.mode, 'initial');
     assert.equal(res1.totalGamesInPack, 1);
+    assert.ok(Array.isArray(res1.complianceTodo[g1.name]) && res1.complianceTodo[g1.name].length > 0);
 
-    // 3. g2 后续新增研发并达到 Stage 4 正式封版后，增量同步进已存在的 games-pack-01，保留 g1 且新增 g2
-    await writeFile(
-      path.join(g2.directory, '_artifacts', 'STATUS.md'),
-      '# STATUS\n- 当前阶段：Stage 4 · Step 09–11 正式封版完成\n',
-    );
+    // 3. 模拟在分仓副本里完成合规：补缩略图 + 写入分仓专属 game.meta.json
+    const packG1 = path.join(destDir, 'apps', g1.name);
+    await mkdir(path.join(packG1, 'promo'), { recursive: true });
+    await writeFile(path.join(packG1, 'promo', 'promo-512x384.webp'), makeWebp(512, 384));
+    await writeFile(path.join(packG1, 'promo', 'promo-512x512.webp'), makeWebp(512, 512));
+    const packMeta = JSON.parse(await readFile(path.join(packG1, 'game.meta.json'), 'utf8'));
+    packMeta.title = 'Pack Owned Title Marker';
+    await writeFile(path.join(packG1, 'game.meta.json'), JSON.stringify(packMeta, null, 2));
+
+    // 4. 母仓更新 g1 后再次同步：代码被更新，但分仓自有的 game.meta.json 与 promo/ 保留
+    await writeFile(path.join(g1.directory, 'src', 'extra.ts'), 'export const v = 2;\n');
+    await splitGamePack({ pack: 'games-pack-01', app: g1.name, dest: destDir });
+    assert.equal(await exists(path.join(packG1, 'src', 'extra.ts')), true);
+    assert.equal(JSON.parse(await readFile(path.join(packG1, 'game.meta.json'), 'utf8')).title, 'Pack Owned Title Marker');
+    assert.equal(await exists(path.join(packG1, 'promo', 'promo-512x512.webp')), true);
+
+    // 5. 新游戏 g2 增量入仓，g1 保留
+    await writeFile(path.join(g2.directory, '_artifacts', 'STATUS.md'), '# STATUS\n- 当前阶段：Stage 4 · Step 09–11 正式封版完成\n');
     const res2 = await splitGamePack({ pack: 'games-pack-01', app: g2.name, dest: destDir });
     assert.equal(res2.mode, 'incremental');
     assert.equal(res2.totalGamesInPack, 2);
-    assert.equal(await exists(path.join(destDir, 'apps', g1.name, 'game.meta.json')), true);
-    assert.equal(await exists(path.join(destDir, 'apps', g2.name, 'game.meta.json')), true);
-    // 母仓开发区原件必须完整保留（只复制，不移动）
-    assert.equal(await exists(path.join(g1.directory, 'game.meta.json')), true);
-    assert.equal(await exists(path.join(g2.directory, 'src', 'main.ts')), true);
+
+    // 6. 母仓原件绝不被修改或移走
+    assert.equal(await readFile(path.join(g1.directory, 'src', 'main.ts'), 'utf8'), motherMainBefore);
+    assert.equal(await exists(path.join(g1.directory, 'promo')), false);
   } finally {
     await rm(tmpRoot, { recursive: true, force: true });
   }

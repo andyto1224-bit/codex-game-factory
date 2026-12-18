@@ -156,9 +156,12 @@ function isGameSealedStage4(statusText) {
 }
 
 /**
- * 将母仓 apps/* 下已正式封版且 100% 通过商业合规与广告开关门禁的游戏，
- * 只复制发布所需的干净代码到独立分片仓库（如 D:\games-pack-01），初次建仓或增量更新均可。
- * 母仓 apps/<slug> 是开发区，保留全部文件（含母图），本脚本绝不移动或删除。
+ * 第 1 步：把母仓 apps/* 下已 Stage 4 正式封版的游戏，只复制发布所需代码到分片仓库（如 D:\games-pack-01）。
+ * 母仓 apps/<slug> 是开发区（原件，含广告代码与母图），本脚本绝不修改、移动或删除。
+ * 第 2 步（在分仓副本里做）：商业合规 / 防封号 / 隐私 / 商标防雷 / 防扒包 / SEO（game.meta.json + 缩略图），
+ *   然后询问是否加游戏内广告（true：按 Google H5 规范；false：关闭看广告领奖励代码）。
+ * 第 3 步：分仓内 audit-release 零违规后才允许提交推送。
+ * 分仓自有文件 game.meta.json 与 promo/ 在增量覆盖时保留，不被母仓覆盖。
  */
 export async function splitGamePack(args) {
   const packName = args.pack || 'games-pack-01';
@@ -193,7 +196,7 @@ export async function splitGamePack(args) {
     throw new Error('No games found in apps/ to sync into game pack');
   }
 
-  // 1. 入仓双门禁铁律：(A) Stage 4 正式封版门禁 + (B) 商业合规、商标防雷与 adsEnabled 门禁
+  // 1. 唯一前置门禁：母仓游戏必须已 Stage 4 正式封版（合规与广告处理在分仓副本里做，不改母仓原件）
   for (const slug of slugs) {
     assertSlug(slug);
     const statusPath = path.join(appsDir, slug, '_artifacts', 'STATUS.md');
@@ -207,10 +210,6 @@ export async function splitGamePack(args) {
           `Refusing to sync ${slug}: game has NOT completed Stage 4 final seal yet (pass --allow-unsealed true only if intentional)`,
         );
       }
-    }
-    const check = await auditSingleRelease(path.join(appsDir, slug));
-    if (!check.passed) {
-      throw new Error(`Refusing to sync ${slug} before compliance & ad gate passes:\n- ${check.violations.join('\n- ')}`);
     }
   }
 
@@ -273,13 +272,29 @@ export async function splitGamePack(args) {
     await writeFile(path.join(destDir, '.github', 'workflows', 'sync-cloudflare.yml'), WORKFLOW_YAML);
   }
 
-  // 3. 逐款拷入（或覆盖升级）纯净游戏源码与缩略图
+  // 3. 逐款拷入（或覆盖升级）游戏代码；分仓自有的 game.meta.json 与 promo/ 原样保留
   for (const slug of slugs) {
     const targetGameDir = path.join(destDir, 'apps', slug);
+    const keepDir = path.join(destDir, `.keep-${slug}-${process.pid}`);
     if (await exists(targetGameDir)) {
+      await mkdir(keepDir, { recursive: true });
+      for (const owned of ['game.meta.json', 'promo']) {
+        if (await exists(path.join(targetGameDir, owned))) {
+          await cp(path.join(targetGameDir, owned), path.join(keepDir, owned), { recursive: true });
+        }
+      }
       await rm(targetGameDir, { recursive: true, force: true });
     }
     await copyCleanGame(path.join(appsDir, slug), targetGameDir);
+    if (await exists(keepDir)) {
+      for (const owned of ['game.meta.json', 'promo']) {
+        if (await exists(path.join(keepDir, owned))) {
+          await rm(path.join(targetGameDir, owned), { recursive: true, force: true });
+          await cp(path.join(keepDir, owned), path.join(targetGameDir, owned), { recursive: true });
+        }
+      }
+      await rm(keepDir, { recursive: true, force: true });
+    }
   }
 
   const allPackGames = (await readdir(path.join(destDir, 'apps'), { withFileTypes: true }))
@@ -289,7 +304,7 @@ export async function splitGamePack(args) {
 
   await writeFile(
     path.join(destDir, 'README.md'),
-    `# ${packName}\n\nROSGames H5 游戏矩阵分片仓库（本仓当前收录 ${allPackGames.length} 款已通过 Stage 4 正式封版、商业合规、商标防雷与广告门禁强检的纯净游戏）。\n\n## 日常同步流程\n\n1. 在母仓完成新游戏 Stage 4 封版、合规审查与广告开关确认后运行：\`node scripts/split-game-pack.mjs --pack ${packName} --app <slug>\`\n2. 在本仓运行校验：\`node scripts/audit-release.mjs --all true\`\n3. 推送至 GitHub \`main\` 分支：\`git push\`\n4. GitHub Actions（\`.github/workflows/sync-cloudflare.yml\`）将自动检测发生变动的 \`apps/<slug>\`，在云端编译并按不可变版本号推送到 Cloudflare R2 与 D1 目录数据库。\n`,
+    `# ${packName}\n\nROSGames H5 游戏矩阵分片仓库（本仓当前收录 ${allPackGames.length} 款已通过 Stage 4 正式封版、商业合规、商标防雷与广告门禁强检的纯净游戏）。\n\n## 日常同步流程\n\n1. 母仓游戏 Stage 4 封版后，复制到本仓：\`node scripts/split-game-pack.mjs --pack ${packName} --app <slug>\`（母仓原件不改）\n2. 在本仓副本里处理商业合规、防封号、隐私、商标防雷、防扒包与 SEO（\`game.meta.json\` + 缩略图），并确认是否加游戏内广告（加：按 Google 规范；不加：关闭看广告领奖励代码）\n3. 在本仓运行校验直至零违规：\`node scripts/audit-release.mjs --all true\`\n4. 推送至 GitHub \`main\` 分支：\`git push\`\n5. GitHub Actions（\`.github/workflows/sync-cloudflare.yml\`）将自动检测发生变动的 \`apps/<slug>\`，在云端编译并按不可变版本号推送到 Cloudflare R2 与 D1 目录数据库。\n`,
   );
 
   // 4. 若首次建仓则初始化 Git
@@ -298,11 +313,22 @@ export async function splitGamePack(args) {
   }
 
   // 5. 母仓保持原样：apps/<slug> 是开发区（含母图与全部工件），只复制、绝不移动或删除
+  // 6. 在分仓副本上跑合规 + 广告门禁，列出待处理项（不阻断复制；推送前必须清零）
+  const complianceTodo = {};
+  for (const slug of slugs) {
+    const check = await auditSingleRelease(path.join(destDir, 'apps', slug));
+    if (!check.passed) complianceTodo[slug] = check.violations;
+  }
   const packCleanBytes = await calcDirBytes(destDir);
   const summary = {
     mode: isIncremental ? 'incremental' : 'initial',
     packName,
     destDir,
+    complianceTodo,
+    nextStep:
+      Object.keys(complianceTodo).length > 0
+        ? 'In the pack copy: fix compliance/SEO items, ask the user adsEnabled true|false, then re-run audit-release until zero violations before git push.'
+        : 'Pack copy passes audit-release. Confirm adsEnabled decision with the user before git push.',
     gamesSyncedNow: slugs.length,
     totalGamesInPack: allPackGames.length,
     slugs,
