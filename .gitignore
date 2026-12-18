@@ -9,3 +9,11 @@ test-results/
 *.log
 .DS_Store
 /review.txt
+.edge-flow/
+*.zip
+apps/*/visual/
+apps/*/_artifacts/_compare/
+apps/*/_artifacts/_live_capture/
+apps/*/_artifacts/_sim100/
+apps/*/_artifacts/visual/
+apps/*/_artifacts/masters/

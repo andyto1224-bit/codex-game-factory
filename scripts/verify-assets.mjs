@@ -166,9 +166,11 @@ async function resolveChromium(project) {
  */
 export async function verifyAssets(args) {
   const project = await projectPath(args);
-  const mode = args.mode ?? 'production';
+  // Phase B task sheets call the complete production gate "final".
+  // Normalize the alias before every check, including placeholder and HiDPI checks.
+  const mode = args.mode === 'final' ? 'production' : (args.mode ?? 'production');
   if (!['production', 'whitebox'].includes(mode)) {
-    throw new Error(`Invalid --mode: ${mode} (expected production or whitebox)`);
+    throw new Error(`Invalid --mode: ${mode} (expected production, final or whitebox)`);
   }
   const headersOnly = args['headers-only'] === 'true';
   const maxTotalBytes = args['max-total-bytes'] !== undefined ? Number(args['max-total-bytes']) : 8 * 1024 * 1024;

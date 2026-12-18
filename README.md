@@ -15,7 +15,8 @@
 | 工厂协议与人审门禁 | [AGENTS.md](AGENTS.md) | 四阶段、两个人审门禁、六条红线 |
 | 页面全流程与 UI 出图（图文） | [页面流程指南](docs/UI_FLOW.md) | 7 大界面实机截图、状态流转图、母图 1:1 还原与分层出图清单 |
 | 模块职责与共享内核 API | [架构说明](docs/ARCHITECTURE.md) | 状态/渲染/UI 分层、生命周期、接口返回值 |
-| ROSGames / CloudArcade 对接 | [门户对接指南](docs/PORTAL_SDK.md) | 16:9 横屏打包上传、`ca_api` 与 `iframe` 消息桥代码 |
+| ROSGames / CloudArcade 对接 | [门户对接指南](docs/PORTAL_SDK.md) | 16:9 横屏打包上传、`ca_api` 与 `portal-bridge.js` 消息桥代码 |
+| 云端分发与商业化上线硬门禁 | [上线硬门禁清单](docs/LAUNCH_CHECKLIST.md) | AdSense 防封号、GDPR/COPPA 合规、商标防雷、SEO 节奏与防扒包必检表 |
 | 自动化命令与排错 | [工具手册](docs/TOOLING.md) | 资产抠底定寸（`fit-asset`）、防漏错寸硬门禁（`verify-assets`）、母图叠图比对（`compare-mockup`） |
 | 贡献与版本维护 | [CONTRIBUTING.md](CONTRIBUTING.md) | 本地验证、注释规范、标签与发布边界 |
 | 初始验收证据 | [VALIDATION.md](VALIDATION.md) | v1.0.0 母体的实际运行记录 |

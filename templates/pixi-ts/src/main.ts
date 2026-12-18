@@ -18,7 +18,7 @@ const dictionary = {
   restart: '重新开始', home: '返回首页', settings: '设置', closeSettings: '完成',
   bgm: '背景音乐', sfx: '游戏音效', keyHints: '快捷键：Space 收集 · Esc/P 暂停 · R 重开 · M 静音 · F 全屏',
   mute: '静音', unmute: '开启声音', fullscreen: '全屏切换',
-  reviveTitle: '再收集一些？', reviveHint: '试玩：模拟激励视频，再获得一次机会。',
+  reviveTitle: '再收集一些？', reviveHint: '观看一段短片，立即恢复本局再获一次机会。',
   revive: '复活', finish: '结束本局', gameover: '闪耀的一局', retry: '再玩一次', busy: '准备中…',
 };
 
@@ -56,6 +56,7 @@ function persistAudioPrefs(): void {
 }
 
 // 装配 PC 门户适配器（兼容 CloudArcade ca_api 与外框 postMessage，单机运行自动回退到本地模拟）
+let mutedBeforeAd: boolean | null = null;
 const platform = new PortalPlatformAdapter({
   platform: import.meta.env.VITE_PLATFORM ?? 'rosgames',
   dictionary,
@@ -63,6 +64,18 @@ const platform = new PortalPlatformAdapter({
     onMuteChange: (muted) => { audio.setMuted(muted); persistAudioPrefs(); renderMuteButton(); },
     onPause: () => pause('portal'),
     onResume: () => resume(),
+    onAdStart: () => {
+      if (mutedBeforeAd === null) mutedBeforeAd = audio.isMuted;
+      audio.setMuted(true);
+    },
+    onAdEnd: () => {
+      if (mutedBeforeAd !== null) {
+        audio.setMuted(mutedBeforeAd);
+        mutedBeforeAd = null;
+        renderMuteButton();
+      }
+      canvas?.focus({ preventScroll: true });
+    },
   },
 });
 const input = new InputManager({ pointerTarget: canvas });
@@ -272,6 +285,14 @@ async function revive(): Promise<void> {
   if (rewarded) canvas?.focus({ preventScroll: true });
 }
 
+async function handleFullscreenToggle(): Promise<void> {
+  const before = app.isFullscreen;
+  const after = await app.toggleFullscreen();
+  if (after === before && !document.fullscreenEnabled) {
+    platform.requestPortalFullscreen('toggle');
+  }
+}
+
 const click = (event: MouseEvent): void => {
   const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[data-action]') : null;
   if (!target || target.disabled) return;
@@ -287,7 +308,7 @@ const click = (event: MouseEvent): void => {
     case 'pause': pause(); break;
     case 'resume': resume(); break;
     case 'mute': toggleMute(); break;
-    case 'fullscreen': void app.toggleFullscreen(); break;
+    case 'fullscreen': void handleFullscreenToggle(); break;
     case 'revive': void revive(); break;
     case 'finish': {
       session.revive(false);
@@ -315,7 +336,7 @@ const onGlobalKeyDown = (event: KeyboardEvent): void => {
     return;
   }
   if (code === 'KeyM') { toggleMute(); return; }
-  if (code === 'KeyF') { void app.toggleFullscreen(); return; }
+  if (code === 'KeyF') { void handleFullscreenToggle(); return; }
   if (screen === 'hud') {
     if (code === 'Escape' || code === 'KeyP') { event.preventDefault(); pause('keyboard'); return; }
     if (!onFocusedButton && (code === 'Space' || code === 'Enter' || code === 'NumpadEnter')) { event.preventDefault(); tap(); }

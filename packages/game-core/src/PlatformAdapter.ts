@@ -9,11 +9,15 @@ export interface CloudArcadeApi {
   get_scoreboard?(conf: { type: string; amount: number }): Promise<string>;
 }
 
-/** 宿主门户下发给 iframe 游戏的控制指令。 */
+/** 宿主门户下发给 iframe 游戏的控制指令与广告生命周期钩子。 */
 export interface PortalCommandHandlers {
   onMuteChange?: (muted: boolean) => void;
   onPause?: () => void;
   onResume?: () => void;
+  /** 外层宿主确认开始播放插屏/激励广告时触发（应临时静音游戏音频，不覆盖玩家持久化偏好）。 */
+  onAdStart?: () => void;
+  /** 外层宿主广告播放结束或关闭时触发（恢复广告前的音频状态）。 */
+  onAdEnd?: () => void;
 }
 
 /** 所有广告、排行榜、生命周期埋点和多语言的统一入口。 */
@@ -115,35 +119,104 @@ export class MockPlatformAdapter implements IPlatformAdapter {
 export interface PortalPlatformOptions extends MockPlatformOptions {
   /** 允许通信的父窗口 origin，默认 '*'（门户公开嵌入）；私有场景可指定如 'https://www.rosgames.com'。 */
   targetOrigin?: string;
-  /** 等待外层门户广告响应的超时毫秒数，超时自动回退到本地默认行为防止卡死游戏。 */
+  /**
+   * 第一阶段握手超时毫秒数（默认 500ms）：
+   * 等待外层门户返回 `ad_started` 确认接管广告或直接返回 `ad_result`；
+   * 若超时仍无响应（如本地独立调试或外层未挂载广告桥），立即回退到本地 Mock 默认行为，零卡顿。
+   */
   adTimeoutMs?: number;
-  /** 接收外层门户控制指令（静音/暂停/恢复）。 */
+  /**
+   * 第二阶段广告播放最长等待毫秒数（默认 65000ms）：
+   * 一旦外层门户在握手期内发来 `ad_started`，适配器将耐心等待玩家看完 15~30s 的真实激励/插屏视频；
+   * 超出此上限仍未收到 `ad_result` 时安全解锁并返回失败，防止第三方广告 SDK 异常卡死游戏。
+   */
+  adPlaybackTimeoutMs?: number;
+  /** 接收外层门户控制指令（静音/暂停/恢复/广告临时静音钩子）。 */
   handlers?: PortalCommandHandlers;
+  /**
+   * 防扒包域名白名单（支持精确域名如 'rosgames.com' 或通配子域 '*.rosgames.com'；也可通过构建环境变量 VITE_ALLOWED_HOSTS 逗号分隔注入）。
+   * 未配置或处于 localhost / 127.0.0.1 本地调试时默认放行；一旦检测到静态包被盗扒至未授权陌生域名，自动挂载正版导流遮罩。
+   */
+  allowedHosts?: readonly string[];
+  /** 触发防扒包保护时引导玩家跳转的正版门户地址，默认 'https://www.rosgames.com/'。 */
+  officialUrl?: string;
+}
+
+function parseEnvAllowedHosts(): readonly string[] {
+  try {
+    const meta = import.meta as unknown as { env?: Readonly<Record<string, unknown>> };
+    const raw = meta.env?.VITE_ALLOWED_HOSTS;
+    if (typeof raw !== 'string' || !raw.trim()) return [];
+    return raw.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function matchesHostPattern(hostname: string, pattern: string): boolean {
+  const host = hostname.trim().toLowerCase();
+  const rule = pattern.trim().toLowerCase();
+  if (!host || !rule) return false;
+  if (rule.startsWith('*.')) {
+    const base = rule.slice(2);
+    return host === base || host.endsWith(`.${base}`);
+  }
+  return host === rule || host === `www.${rule}`;
+}
+
+interface PendingAdRequest {
+  onStarted: () => void;
+  onResult: (payload: Readonly<Record<string, unknown>>) => void;
+  cancel: () => void;
 }
 
 /**
- * 自建 PC 门户（ROSGames / CloudArcade）适配器：
+ * 自建 PC 门户（ROSGames / CloudArcade / 多站点分发中心）适配器：
  * - 自动探测本窗口或同源父窗口的 CloudArcade `ca_api`（submit_score / show_ad），无需硬编码绝对路径脚本；
+ * - 支持两段式广告握手协议（`ad_request` -> `ad_started` -> `ad_result`），完美兼容外层 Google H5 Games Ads (`adBreak`) 与 IMA 视频广告；
  * - 同步通过 window.parent.postMessage 发送标准门户生命周期与分数消息；
  * - 独立运行或本地开发无外层宿主时自动回退到 Mock 行为，零网络报错。
  */
 export class PortalPlatformAdapter extends MockPlatformAdapter {
   private readonly targetOrigin: string;
   private readonly adTimeoutMs: number;
+  private readonly adPlaybackTimeoutMs: number;
   private readonly handlers: PortalCommandHandlers | undefined;
-  private readonly pendingAds = new Map<string, (result: RewardResult) => void>();
+  private readonly allowedHosts: readonly string[];
+  private readonly officialUrl: string;
+  private readonly hostAuthorized: boolean;
+  private readonly pendingAds = new Map<string, PendingAdRequest>();
   private requestCounter = 0;
   private destroyed = false;
 
   constructor(options: PortalPlatformOptions = {}) {
     super({ ...options, platform: options.platform ?? 'rosgames' });
     this.targetOrigin = options.targetOrigin ?? '*';
-    this.adTimeoutMs = options.adTimeoutMs ?? 400;
+    this.adTimeoutMs = options.adTimeoutMs ?? 500;
+    this.adPlaybackTimeoutMs = options.adPlaybackTimeoutMs ?? 65_000;
     this.handlers = options.handlers;
+    this.allowedHosts = options.allowedHosts ?? parseEnvAllowedHosts();
+    this.officialUrl = options.officialUrl ?? 'https://www.rosgames.com/';
+    this.hostAuthorized = this.verifyHostAuthorization();
     if (typeof window !== 'undefined') {
       window.addEventListener('message', this.onMessage);
       this.postToPortal('boot', { platform: this.platform });
+      if (!this.hostAuthorized) {
+        this.mountAntiScrapeOverlay();
+      }
     }
+  }
+
+  /** 当前运行域名及父层嵌入窗口是否通过防扒包白名单校验。 */
+  get isHostAuthorized(): boolean {
+    return this.hostAuthorized;
+  }
+
+  /**
+   * 请求外层门户切换全屏（专门解决 iPhone Safari 不支持 iframe 原生 Fullscreen API 的痛点，由外层 portal-bridge 激活网页伪全屏）。
+   */
+  requestPortalFullscreen(mode: 'toggle' | 'enter' | 'exit' = 'toggle'): boolean {
+    return this.postToPortal('fullscreen_request', { mode });
   }
 
   override notifyLoadingProgress(progress: number): void {
@@ -192,19 +265,19 @@ export class PortalPlatformAdapter extends MockPlatformAdapter {
     if (!this.isEmbedded()) {
       return super.showRewardedAd(placement);
     }
-    const requestId = `ad-${++this.requestCounter}`;
-    return new Promise<RewardResult>((resolve) => {
-      const timer = setTimeout(() => {
-        if (this.pendingAds.delete(requestId)) {
-          void super.showRewardedAd(placement).then(resolve);
-        }
-      }, this.adTimeoutMs);
-      this.pendingAds.set(requestId, (result) => {
-        clearTimeout(timer);
-        resolve(result);
-      });
-      this.postToPortal('ad_request', { kind: 'rewarded', placement, requestId });
-    });
+    return this.requestPortalAd<RewardResult>(
+      'rewarded',
+      placement,
+      () => super.showRewardedAd(placement),
+      () => ({ rewarded: false, reason: 'unavailable' }),
+      (payload) => {
+        const rewarded = Boolean(payload.rewarded);
+        const reason: RewardResult['reason'] = rewarded
+          ? 'completed'
+          : (payload.reason === 'unavailable' ? 'unavailable' : 'cancelled');
+        return { rewarded, reason };
+      },
+    );
   }
 
   override async showInterstitial(placement: string): Promise<boolean> {
@@ -212,8 +285,14 @@ export class PortalPlatformAdapter extends MockPlatformAdapter {
     if (!allowed) return false;
     const ca = this.resolveCloudArcade();
     try { ca?.show_ad?.(); } catch { /* Ignore host ad error. */ }
-    this.postToPortal('ad_request', { kind: 'interstitial', placement });
-    return true;
+    if (!this.isEmbedded()) return true;
+    return this.requestPortalAd<boolean>(
+      'interstitial',
+      placement,
+      async () => true,
+      () => false,
+      (payload) => (typeof payload.shown === 'boolean' ? payload.shown : Boolean(payload.rewarded ?? true)),
+    );
   }
 
   override track(event: string, data: Readonly<Record<string, AnalyticsValue>> = {}): void {
@@ -227,10 +306,62 @@ export class PortalPlatformAdapter extends MockPlatformAdapter {
     if (typeof window !== 'undefined') {
       window.removeEventListener('message', this.onMessage);
     }
-    for (const resolve of this.pendingAds.values()) {
-      resolve({ rewarded: false, reason: 'unavailable' });
+    for (const pending of this.pendingAds.values()) {
+      pending.cancel();
     }
     this.pendingAds.clear();
+  }
+
+  private requestPortalAd<T>(
+    kind: 'rewarded' | 'interstitial',
+    placement: string,
+    onHandshakeFallback: () => Promise<T>,
+    onPlaybackAbort: () => T,
+    mapResult: (payload: Readonly<Record<string, unknown>>) => T,
+  ): Promise<T> {
+    if (this.destroyed) return Promise.resolve(onPlaybackAbort());
+    const requestId = `ad-${++this.requestCounter}`;
+    return new Promise<T>((resolve) => {
+      let started = false;
+      let timer = setTimeout(() => {
+        if (this.pendingAds.delete(requestId)) {
+          void onHandshakeFallback().then(resolve);
+        }
+      }, this.adTimeoutMs);
+
+      const finishAd = (value: T): void => {
+        clearTimeout(timer);
+        if (started) {
+          started = false;
+          this.handlers?.onAdEnd?.();
+        }
+        resolve(value);
+      };
+
+      this.pendingAds.set(requestId, {
+        onStarted: () => {
+          if (started) return;
+          started = true;
+          clearTimeout(timer);
+          this.handlers?.onPause?.();
+          this.handlers?.onAdStart?.();
+          timer = setTimeout(() => {
+            if (this.pendingAds.delete(requestId)) {
+              finishAd(onPlaybackAbort());
+            }
+          }, this.adPlaybackTimeoutMs);
+        },
+        onResult: (payload) => {
+          this.pendingAds.delete(requestId);
+          finishAd(mapResult(payload));
+        },
+        cancel: () => {
+          finishAd(onPlaybackAbort());
+        },
+      });
+
+      this.postToPortal('ad_request', { kind, placement, requestId });
+    });
   }
 
   private isEmbedded(): boolean {
@@ -260,6 +391,51 @@ export class PortalPlatformAdapter extends MockPlatformAdapter {
     }
   }
 
+  private verifyHostAuthorization(): boolean {
+    if (this.allowedHosts.length === 0 || typeof window === 'undefined' || !window.location) return true;
+    const localNames = new Set(['localhost', '127.0.0.1', '[::1]', '']);
+    const selfHost = (window.location.hostname || '').toLowerCase();
+    if (localNames.has(selfHost)) return true;
+    const isAllowed = (host: string): boolean =>
+      localNames.has(host) || this.allowedHosts.some((pattern) => matchesHostPattern(host, pattern));
+    if (!isAllowed(selfHost)) return false;
+    const ancestors = window.location.ancestorOrigins;
+    if (ancestors && ancestors.length > 0) {
+      for (let i = 0; i < ancestors.length; i += 1) {
+        const origin = ancestors[i];
+        if (!origin) continue;
+        try {
+          const ancestorHost = new URL(origin).hostname.toLowerCase();
+          if (!isAllowed(ancestorHost)) return false;
+        } catch {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  private mountAntiScrapeOverlay(): void {
+    if (typeof document === 'undefined' || !document.body) return;
+    const overlay = document.createElement('div');
+    overlay.setAttribute('data-ros-domain-guard', 'true');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(15,23,42,0.96);color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;text-align:center;padding:24px;';
+    const title = document.createElement('h2');
+    title.textContent = 'Official Edition Available on ROSGames';
+    title.style.cssText = 'margin:0 0 12px;font-size:24px;font-weight:800;';
+    const desc = document.createElement('p');
+    desc.textContent = 'Play the full authorized version with cloud leaderboards and updates on our official portal.';
+    desc.style.cssText = 'margin:0 0 24px;font-size:15px;color:#cbd5e1;max-width:440px;line-height:1.5;';
+    const link = document.createElement('a');
+    link.href = this.officialUrl;
+    link.target = '_top';
+    link.rel = 'noopener';
+    link.textContent = 'Play Now on Official Site →';
+    link.style.cssText = 'display:inline-block;padding:14px 28px;border-radius:999px;background:#38bdf8;color:#0f172a;font-weight:800;text-decoration:none;font-size:16px;';
+    overlay.append(title, desc, link);
+    document.body.appendChild(overlay);
+  }
+
   private readonly onMessage = (event: MessageEvent): void => {
     if (this.destroyed || (this.targetOrigin !== '*' && event.origin !== this.targetOrigin)) return;
     const body = event.data as unknown;
@@ -271,13 +447,10 @@ export class PortalPlatformAdapter extends MockPlatformAdapter {
       this.handlers?.onPause?.();
     } else if (message.type === 'resume') {
       this.handlers?.onResume?.();
+    } else if (message.type === 'ad_started' && typeof message.payload?.requestId === 'string') {
+      this.pendingAds.get(message.payload.requestId)?.onStarted();
     } else if (message.type === 'ad_result' && typeof message.payload?.requestId === 'string') {
-      const resolver = this.pendingAds.get(message.payload.requestId);
-      if (resolver) {
-        this.pendingAds.delete(message.payload.requestId);
-        const rewarded = Boolean(message.payload.rewarded);
-        resolver({ rewarded, reason: rewarded ? 'completed' : 'cancelled' });
-      }
+      this.pendingAds.get(message.payload.requestId)?.onResult(message.payload ?? {});
     }
   };
 }

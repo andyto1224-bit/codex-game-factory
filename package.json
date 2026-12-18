@@ -20,6 +20,8 @@
     "build": "pnpm -r run build",
     "test:tools": "node --test scripts/__tests__/*.test.mjs",
     "test:e2e": "pnpm --filter @factory/template-pixi-ts run test:e2e",
+    "audit:release": "node scripts/audit-release.mjs --all true",
+    "publish:hub": "node scripts/publish-hub.mjs",
     "review": "node scripts/export-review.mjs"
   },
   "devDependencies": {

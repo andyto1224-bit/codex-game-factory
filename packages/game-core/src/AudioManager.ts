@@ -1,7 +1,7 @@
 /** frequency 单位为 Hz，duration 为秒，volume 播放时限制到有效增益范围。 */
 export interface ToneOptions { frequency?: number; duration?: number; volume?: number }
-/** 音效播放参数：volume 限制到 (0, 1]，rate 为播放速率（默认 1）。 */
-export interface SfxOptions { volume?: number; rate?: number }
+/** 音效播放参数：volume 限制到 (0, 1]，rate 为播放速率（默认 1），pan 为立体声声像 [-1, 1]。 */
+export interface SfxOptions { volume?: number; rate?: number; pan?: number }
 /** 背景音乐播放参数：默认循环播放。 */
 export interface BgmOptions { volume?: number; loop?: boolean }
 
@@ -100,26 +100,56 @@ export class AudioManager {
   }
 
   /** 播放已加载的 SFX；未解锁、后台、静音、未加载或并发达 16 路时返回 false。 */
-  playSfx(id: string, { volume = 1, rate = 1 }: SfxOptions = {}): boolean {
+  playSfx(id: string, { volume = 1, rate = 1, pan = 0 }: SfxOptions = {}): boolean {
     const context = this.context;
     const buffer = this.buffers.get(id);
     if (!context || !this.sfxBus || !buffer || context.state !== 'running' || this.muted || this.sfxMuted || this.hidden || this.destroyed) return false;
     if (!Number.isFinite(volume) || volume <= 0 || !Number.isFinite(rate) || rate <= 0 || this.tones.size + this.activeSfx.size >= 16) return false;
     const source = context.createBufferSource();
     const gain = context.createGain();
+    const clampedPan = Number.isFinite(pan) ? Math.max(-1, Math.min(1, pan)) : 0;
+    const panner = clampedPan !== 0 && typeof context.createStereoPanner === 'function' ? context.createStereoPanner() : undefined;
     source.buffer = buffer;
     source.playbackRate.value = Math.max(0.25, Math.min(rate, 4));
     gain.gain.setValueAtTime(Math.max(0.0001, Math.min(volume, 1)), context.currentTime);
-    source.connect(gain);
-    gain.connect(this.sfxBus);
+    if (panner) {
+      panner.pan.setValueAtTime(clampedPan, context.currentTime);
+      source.connect(gain);
+      gain.connect(panner);
+      panner.connect(this.sfxBus);
+    } else {
+      source.connect(gain);
+      gain.connect(this.sfxBus);
+    }
     this.activeSfx.add(source);
     source.onended = () => {
       this.activeSfx.delete(source);
       source.disconnect();
       gain.disconnect();
+      panner?.disconnect();
     };
     source.start(context.currentTime);
     return true;
+  }
+
+  /** 平滑调整当前播放中的 BGM 音量（用于暂停压低、爆炸/胜利动态闪避 Ducking）。 */
+  setBgmVolume(volume: number, rampSec = 0.16): void {
+    const context = this.context;
+    const gain = this.bgmGain;
+    if (!context || !gain || this.destroyed || !Number.isFinite(volume)) return;
+    const target = Math.max(0.0001, Math.min(1, volume));
+    const now = context.currentTime;
+    try {
+      gain.gain.cancelScheduledValues?.(now);
+      gain.gain.setValueAtTime(gain.gain.value, now);
+      if (rampSec > 0.005 && typeof gain.gain.linearRampToValueAtTime === 'function') {
+        gain.gain.linearRampToValueAtTime(target, now + rampSec);
+      } else {
+        gain.gain.setValueAtTime(target, now);
+      }
+    } catch {
+      gain.gain.setValueAtTime(target, now);
+    }
   }
 
   /** 播放单轨 BGM（默认循环）；切换曲目会自动停止上一首。 */

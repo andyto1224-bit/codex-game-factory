@@ -31,95 +31,78 @@
    - 当游戏上传至 `rosgames.com/games/<slug>/` 并嵌入同源播放页时，适配器会自动检测 `window.ca_api` 或 `window.parent.ca_api`：
      - 结算调用 `platform.submitScore(score)` → 自动执行 `ca_api.submit_score(score)` 写入 CloudArcade `scores` 数据表；
      - 广告调用 `platform.showRewardedAd()` / `showInterstitial()` → 自动触发 `ca_api.show_ad('ima')` / `ca_api.show_ad()`（配合 CloudArcade **Ads Manager** 插件生效）。
-2. **通道 B：标准 `window.postMessage` 门户协议（支持跨域 CDN 与增强 UI 联动）**
-   - 即使将来你把游戏静态资源托管到独立 CDN 子域名（如 `cdn.rosgames.com`），游戏依然会向父窗口发送标准消息，由下方的主站 `<script>` 统一接收处理。
+2. **通道 B：标准 `window.postMessage` 两段式门户协议（支持 Cloudflare R2 多站分发与 Google 合规广告）**
+   - 当你把游戏静态资源统一托管在 Cloudflare R2 / CDN 分发给 `rosgames.com` 及旗下多个分站时，**游戏包内部零 Google AdSense / AdX 账号代码**；
+   - 门户父页面只需引入仓库内置的零依赖桥接脚本 `packages/game-core/portal/portal-bridge.js`，即可实现两段式广告握手（`ad_request` → `ad_started` → `ad_result`）：
+     - **`500ms` 极速握手探测**：若游戏运行在本地调试环境或未挂载桥接脚本的测试框中，`500ms` 自动回退到 Mock 模式不卡死；
+     - **`65s` 真实视频广告等待与临时静音保护**：一旦父页面通过 `ad_started` 确认接管广告，游戏自动临时静音（不污染玩家本地持久化的音频开关）并等待 15～30 秒的 Google 激励视频或插屏播放结束，收到 `ad_result` 后再恢复音频、归还焦点并结算奖励。
 
 ---
 
-## 三、 CloudArcade 主题播放页 `<iframe>` 接收代码示例
+## 三、 门户播放页一键接入 `portal-bridge.js`（支持多站不同 AdSense / AdX 账号）
 
-在你的 CloudArcade 当前激活主题目录（例如 `content/themes/<your-theme>/game.php`）中，游戏通常渲染在 `<iframe id="game-area">` 内。在页面底部加入以下轻量桥接脚本，即可打通全套门户能力：
+将 `packages/game-core/portal/portal-bridge.js` 上传至你的门户主题目录（例如 `content/themes/<your-theme>/js/portal-bridge.js`）或公共 CDN，并在 `game.php` 播放页底部引入：
+
+### 方式 1：接入 Google 官方 H5 Games Ads（AdSense / AdX Ad Placement API，最推荐）
+
+每个门户网站在自己的顶层 HTML `<head>` 中加载**该网站自己已过审**的 `ca-pub-xxxx` 脚本并声明 `window.adBreak`，`portal-bridge.js` 会自动探测并接管插屏与激励视频：
+
+```html
+<!-- 1. 放在各门户站自己的 <head> 中（不同网站填各自的 ca-pub-XXXX，游戏包完全共用无需重编） -->
+<script async
+  data-ad-frequency-hint="90s"
+  src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXXXXXX"
+  crossorigin="anonymous">
+</script>
+<script>
+  window.adsbygoogle = window.adsbygoogle || [];
+  window.adBreak = window.adConfig = function (o) { adsbygoogle.push(o); };
+  window.adConfig({ preloadAdBreaks: 'on', sound: 'on' });
+</script>
+
+<!-- 2. 放在播放页 </body> 前：自动修补 iframe 全屏/音频权限、对接 adBreak / CloudArcade ca_api / GA4 -->
+<script>
+  window.ROS_PORTAL_CONFIG = {
+    // 可选：Google 无广告填充时是否免费放行激励奖励（正式商业变现建议保持 false）
+    rewardOnNoFill: false,
+    // 可选：尚未挂载任何广告 SDK 的新站试运营阶段是否默认发放奖励
+    rewardWhenNoSdk: true
+  };
+</script>
+<script src="/content/themes/default/js/portal-bridge.js"></script>
+```
+
+### 方式 2：对接自建 Google IMA HTML5 视频遮罩层或第三方 AdX 播放器
+
+如果你的某个分站使用自定义 IMA Vast Tag 或 Prebid 视频播放器，只需在 `ROS_PORTAL_CONFIG.adProvider` 中注入异步钩子，`portal-bridge.js` 会自动完成 `ad_started` 静音握手、并发防重与焦点归还：
 
 ```html
 <script>
-(function () {
-  // CloudArcade 默认游戏 iframe 选择器（按需匹配你主题的实际 id）
-  const iframe = document.getElementById('game-area') || document.querySelector('iframe.game-iframe');
-  if (!iframe) return;
-
-  // 1. 向游戏下发控制指令的辅助函数（可供网站播放框下方的自定义工具栏按钮调用）
-  window.rosPortalControl = {
-    setMuted(muted) {
-      iframe.contentWindow?.postMessage({ source: 'rosgames-portal', type: 'mute', payload: { muted: Boolean(muted) } }, '*');
-    },
-    pause() {
-      iframe.contentWindow?.postMessage({ source: 'rosgames-portal', type: 'pause' }, '*');
-    },
-    resume() {
-      iframe.contentWindow?.postMessage({ source: 'rosgames-portal', type: 'resume' }, '*');
-      iframe.focus();
+  window.ROS_PORTAL_CONFIG = {
+    adProvider: {
+      async showRewarded(placement) {
+        // 调用父网页自己的 IMA 遮罩播放器，返回 { rewarded: true/false }
+        const completed = await window.myPortalImaPlayer.playRewardedVideo(placement);
+        return { rewarded: Boolean(completed) };
+      },
+      async showInterstitial(placement) {
+        await window.myPortalImaPlayer.playInterstitial(placement);
+        return true;
+      }
     }
   };
-
-  // 2. 接收来自游戏内 PortalPlatformAdapter 的标准消息
-  window.addEventListener('message', function (event) {
-    if (event.source !== iframe.contentWindow) return;
-    const msg = event.data;
-    if (!msg || typeof msg !== 'object') return;
-
-    // 兼容通用精简分数消息与工厂标准协议
-    if (msg.source !== 'rosgames-game') return;
-
-    const { type, payload } = msg;
-    switch (type) {
-      case 'loading_progress':
-        // 可选：同步外层加载进度条 (0..1)
-        break;
-
-      case 'ready':
-        // 游戏全部核心资源预加载完毕并进入可交互 Start 首页，可隐藏外层遮罩并自动聚焦画布
-        iframe.focus();
-        break;
-
-      case 'gameplay_start':
-        // 玩家正在实时操作（对齐 Poki gameplayStart，可用于统计有效游玩时长）
-        document.body.dataset.gameplayActive = 'true';
-        break;
-
-      case 'gameplay_stop':
-        // 玩家处于菜单/暂停/结算页
-        document.body.dataset.gameplayActive = 'false';
-        break;
-
-      case 'submit_score':
-        // 跨域托管或父页面挂载了 CloudArcade ca_api 时，代为提交排行榜分数
-        if (window.ca_api && typeof window.ca_api.submit_score === 'function' && typeof payload?.score === 'number') {
-          window.ca_api.submit_score(payload.score);
-        }
-        break;
-
-      case 'ad_request':
-        // 试玩阶段若未开启真实广告，直接通知游戏发放激励奖励；
-        // 未来接入 Google AdSense for Games (IMA) 时，在此等待广告播放完毕后再回调 rewarded: true/false
-        if (payload?.kind === 'rewarded' && payload?.requestId) {
-          iframe.contentWindow?.postMessage({
-            source: 'rosgames-portal',
-            type: 'ad_result',
-            payload: { requestId: payload.requestId, rewarded: true }
-          }, '*');
-        }
-        break;
-
-      case 'track':
-        // 可转发至 Google Analytics (gtag) 或自建统计
-        if (typeof window.gtag === 'function' && payload?.event) {
-          window.gtag('event', payload.event, payload.data || {});
-        }
-        break;
-    }
-  });
-})();
 </script>
+<script src="/content/themes/default/js/portal-bridge.js"></script>
+```
+
+### 外层工具栏主动控制 API
+
+`portal-bridge.js` 加载后会自动在 `window.rosPortalControl` 上暴露控制句柄，供播放框下方的网站工具栏按钮直接调用：
+
+```js
+window.rosPortalControl.setMuted(true); // 静音/恢复游戏内总音量
+window.rosPortalControl.pause();        // 暂停游戏
+window.rosPortalControl.resume();       // 恢复游戏并自动将键盘焦点归还给画布
 ```
 
 ---

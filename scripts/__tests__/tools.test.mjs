@@ -9,6 +9,7 @@ import { auditProject } from '../audit-perf.mjs';
 import { compareMockup, encodeRgbaPng, tryDecodePng } from '../compare-mockup.mjs';
 import { fitAsset } from '../fit-asset.mjs';
 import { parseWebpHeader, verifyAssets } from '../verify-assets.mjs';
+import { auditSingleRelease } from '../audit-release.mjs';
 
 const names = [];
 let sequence = 0;
@@ -317,4 +318,22 @@ test('fit-asset removes corner background while preserving inner highlights, ali
   vp8xBuf.writeUIntLE(460 - 1, 27, 3);
   const parsedVp8x = parseWebpHeader(vp8xBuf);
   assert.deepEqual(parsedVp8x, { format: 'webp', chunkType: 'VP8X', width: 1200, height: 460, hasAlpha: true });
+});
+
+test('audit-release blocks registered trademarks, hardcoded ad scripts, duplicate SEO variants and low-value thin content', async () => {
+  const { name, directory } = await fixture();
+  await initProject({ name });
+  // 刚初始化的项目已有合规 game.meta.json（跳过缩略图检查时直接通过）
+  const cleanCheck = await auditSingleRelease(directory, { requireThumbnails: false });
+  assert.equal(cleanCheck.passed, true);
+
+  // 注入注册商标词 + 硬编码 AdSense ca-pub 账号，必须被同时精准捕获
+  await writeFile(
+    path.join(directory, 'src', 'bad.ts'),
+    'export const label = "Super Tetris Mania"; export const ad = "ca-pub-1234567890123456";',
+  );
+  const badCheck = await auditSingleRelease(directory, { requireThumbnails: false });
+  assert.equal(badCheck.passed, false);
+  assert.equal(badCheck.violations.some((v) => v.includes('Tetris')), true);
+  assert.equal(badCheck.violations.some((v) => v.includes('ca-pub')), true);
 });

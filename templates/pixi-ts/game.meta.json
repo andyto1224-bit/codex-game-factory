@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "slug": "pixi-ts",
+  "adsEnabled": true,
+  "title": "Starlight Stage",
+  "category": "Arcade",
+  "tags": ["arcade", "casual", "reflex", "html5", "one-button"],
+  "width": 1280,
+  "height": 720,
+  "orientation": "landscape",
+  "thumbnails": {
+    "landscape_4x3": "promo/promo-512x384.webp",
+    "square_1x1": "promo/promo-512x512.webp"
+  },
+  "seoVariants": [
+    "Collect radiant starlight orbs in Starlight Stage, a crisp 60fps HTML5 arcade reflex challenge built for instant desktop and mobile browser play.",
+    "Test your timing in Starlight Stage! Tap or press Space to gather glowing stars, build high-score streaks, and climb the global arcade leaderboard.",
+    "Play Starlight Stage online for free with zero downloads. Responsive keyboard and touch controls meet smooth visual effects in a bright casual session."
+  ],
+  "portalArticle": {
+    "overview": "Starlight Stage is a lightweight, fast-booting HTML5 arcade collection game designed for quick browser breaks on both desktop monitors and mobile touchscreens. Every tap or keystroke pulses the central starlight core, rewarding crisp rhythm and steady focus as you chase a new personal record.",
+    "controls": "On PC desktop browsers, click anywhere on the stage with the left mouse button or press Space / Enter to collect starlight. Press Esc or P to open the pause menu, M to toggle mute, R for an instant restart on the results screen, and F to switch fullscreen mode. On phones and tablets, tap directly on the glowing orb.",
+    "tips": [
+      "Keep a steady rhythm rather than spamming inputs randomly so you notice visual cues right before a milestone transition.",
+      "Use keyboard Spacebar input on desktop browsers for the lowest latency and cleanest combo pacing.",
+      "Save your optional revive opportunity for runs where you are already close to beating your personal best score."
+    ],
+    "faq": [
+      {
+        "question": "Can I play Starlight Stage without downloading an app?",
+        "answer": "Yes. Starlight Stage runs directly inside any modern desktop or mobile web browser using WebGL with instant loading and zero installation."
+      },
+      {
+        "question": "How is my high score saved?",
+        "answer": "Your personal best and audio preferences are automatically stored in first-party browser storage and submitted to the host portal leaderboard at the end of each run."
+      },
+      {
+        "question": "Does the game support fullscreen and mute shortcuts?",
+        "answer": "Yes. You can toggle fullscreen with the top-right utility icon or the F key, and mute background music or sound effects independently in the Settings modal."
+      }
+    ]
+  },
+  "locales": {
+    "zh": {
+      "title": "星光练习场",
+      "shortDescription": "轻快流畅的 16:9 网页休闲收集小游戏，支持完整键鼠快捷键与移动端触控即点即玩。"
+    }
+  }
+}

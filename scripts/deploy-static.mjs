@@ -2,9 +2,10 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { appPath, cli, isMain, parseArgs, runPnpm, safePath } from './lib/common.mjs';
 import { auditProject } from './audit-perf.mjs';
+import { auditSingleRelease } from './audit-release.mjs';
 
 /**
- * 为指定目标生成本地静态产物并审计；不会上传远端或自动接入真实平台 SDK。
+ * 为指定目标生成本地静态产物并执行性能 + 商业合规双重硬门禁审计；不会自动上传远端。
  * VITE_PLATFORM 仅用于公开的目标标记，不能承载任何密钥。
  */
 export async function deployStatic({ app, platform = 'rosgames' }) {
@@ -26,7 +27,13 @@ export async function deployStatic({ app, platform = 'rosgames' }) {
   };
   await writeFile(path.join(project, 'dist', 'release.json'), `${JSON.stringify(release, null, 2)}\n`);
   await auditProject({ app });
-  console.log(`Static output ready: apps/${app}/dist (target=${platform}, adapter=${release.adapter}; zip dist/ contents to upload to CloudArcade)`);
+  if (platform !== 'mock') {
+    const compliance = await auditSingleRelease(project);
+    if (!compliance.passed) {
+      throw new Error(`Release compliance audit failed for ${app}:\n- ${compliance.violations.join('\n- ')}`);
+    }
+  }
+  console.log(`Static output ready: apps/${app}/dist (target=${platform}, adapter=${release.adapter}; passed perf + commercial compliance gates)`);
   return release;
 }
 
