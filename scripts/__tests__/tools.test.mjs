@@ -9,7 +9,9 @@ import { auditProject } from '../audit-perf.mjs';
 import { compareMockup, encodeRgbaPng, tryDecodePng } from '../compare-mockup.mjs';
 import { fitAsset } from '../fit-asset.mjs';
 import { parseWebpHeader, verifyAssets } from '../verify-assets.mjs';
+import os from 'node:os';
 import { auditSingleRelease } from '../audit-release.mjs';
+import { splitGamePack } from '../split-game-pack.mjs';
 
 const names = [];
 let sequence = 0;
@@ -336,4 +338,77 @@ test('audit-release blocks registered trademarks, hardcoded ad scripts, duplicat
   assert.equal(badCheck.passed, false);
   assert.equal(badCheck.violations.some((v) => v.includes('Tetris')), true);
   assert.equal(badCheck.violations.some((v) => v.includes('ca-pub')), true);
+});
+
+test('split-game-pack blocks unsealed games and supports incremental --app sync into existing pack', async () => {
+  const g1 = await fixture();
+  const g2 = await fixture();
+  await initProject({ name: g1.name });
+  await initProject({ name: g2.name });
+
+  const makeWebp = (w, h) => {
+    const buf = Buffer.alloc(30);
+    buf.write('RIFF', 0, 'ascii');
+    buf.writeUInt32LE(22, 4);
+    buf.write('WEBP', 8, 'ascii');
+    buf.write('VP8X', 12, 'ascii');
+    buf.writeUInt32LE(10, 16);
+    buf[20] = 0x10;
+    buf.writeUIntLE(w - 1, 24, 3);
+    buf.writeUIntLE(h - 1, 27, 3);
+    return buf;
+  };
+
+  for (const g of [g1, g2]) {
+    await mkdir(path.join(g.directory, 'promo'), { recursive: true });
+    await writeFile(path.join(g.directory, 'promo', 'promo-512x384.webp'), makeWebp(512, 384));
+    await writeFile(path.join(g.directory, 'promo', 'promo-512x512.webp'), makeWebp(512, 512));
+    // 将模板默认含看广告示例改写为纯无广告合规状态
+    const meta = JSON.parse(await readFile(path.join(g.directory, 'game.meta.json'), 'utf8'));
+    meta.adsEnabled = false;
+    await writeFile(path.join(g.directory, 'game.meta.json'), JSON.stringify(meta, null, 2));
+    const mainTs = await readFile(path.join(g.directory, 'src', 'main.ts'), 'utf8');
+    await writeFile(
+      path.join(g.directory, 'src', 'main.ts'),
+      mainTs.replace(/showRewardedAd/g, 'getLocale').replace(/data-action="revive"/g, 'data-action="noop"'),
+    );
+  }
+
+  const tmpRoot = path.join(os.tmpdir(), `pack-test-${process.pid}-${Date.now()}`);
+  const destDir = path.join(tmpRoot, 'games-pack-01');
+  const archiveDir = path.join(tmpRoot, 'games-pack-01-art-archive');
+
+  try {
+    // 1. 未封版（Stage 3 WAITING_FOR_HUMAN_GATE_2）必须被自动拦截，禁止误入分片仓
+    await writeFile(
+      path.join(g1.directory, '_artifacts', 'STATUS.md'),
+      '# STATUS\n- 当前阶段：Stage 3 · WAITING_FOR_HUMAN_GATE_2\n',
+    );
+    await assert.rejects(
+      splitGamePack({ pack: 'games-pack-01', app: g1.name, dest: destDir, archive: archiveDir }),
+      /NOT completed Stage 4 final seal/,
+    );
+
+    // 2. g1 达到 Stage 4 正式封版后首次入仓成功
+    await writeFile(
+      path.join(g1.directory, '_artifacts', 'STATUS.md'),
+      '# STATUS\n- 当前阶段：Stage 4 · Step 09–11 正式封版完成\n',
+    );
+    const res1 = await splitGamePack({ pack: 'games-pack-01', app: g1.name, dest: destDir, archive: archiveDir });
+    assert.equal(res1.mode, 'initial');
+    assert.equal(res1.totalGamesInPack, 1);
+
+    // 3. g2 后续新增研发并达到 Stage 4 正式封版后，增量同步进已存在的 games-pack-01，保留 g1 且新增 g2
+    await writeFile(
+      path.join(g2.directory, '_artifacts', 'STATUS.md'),
+      '# STATUS\n- 当前阶段：Stage 4 · Step 09–11 正式封版完成\n',
+    );
+    const res2 = await splitGamePack({ pack: 'games-pack-01', app: g2.name, dest: destDir, archive: archiveDir });
+    assert.equal(res2.mode, 'incremental');
+    assert.equal(res2.totalGamesInPack, 2);
+    assert.equal(await exists(path.join(destDir, 'apps', g1.name, 'game.meta.json')), true);
+    assert.equal(await exists(path.join(destDir, 'apps', g2.name, 'game.meta.json')), true);
+  } finally {
+    await rm(tmpRoot, { recursive: true, force: true });
+  }
 });

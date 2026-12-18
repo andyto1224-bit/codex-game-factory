@@ -148,40 +148,74 @@ async function calcDirBytes(dir) {
   return total;
 }
 
+function isGameSealedStage4(statusText) {
+  if (/WAITING_FOR_HUMAN_GATE/i.test(statusText)) return false;
+  return /(Stage\s*4[^\n]*(正式封[版板]|完成|SEALED|Gold Master))|(正式封[版板]完成)|(RELEASED\s*\()|(Sealed\s*\/\s*商业封版完成)/i.test(
+    statusText,
+  );
+}
+
 /**
- * 将母仓 apps/* 下所有已 100% 通过合规与广告开关门禁的游戏，物理拆分至独立分片仓库（如 D:\games-pack-01），
- * 同时将原始重型母图草稿无损归档至外部备份目录，恢复母仓绝对纯净。
+ * 将母仓 apps/* 下已正式封版且 100% 通过商业合规与广告开关门禁的游戏，
+ * 初次拆分或增量同步至独立分片仓库（如 D:\games-pack-01），
+ * 同时将原始重型母图草稿无损归档至外部备份目录，保持母仓纯净。
  */
 export async function splitGamePack(args) {
   const packName = args.pack || 'games-pack-01';
   assertSlug(packName);
   const destDir = path.resolve(args.dest || path.join(path.dirname(ROOT), packName));
   const archiveDir = path.resolve(args.archive || `${destDir}-art-archive`);
-
-  if (await exists(destDir)) {
-    throw new Error(`Destination pack directory already exists: ${destDir}`);
-  }
+  const allowUnsealed = args['allow-unsealed'] === 'true';
+  const isIncremental = await exists(destDir);
 
   const appsDir = path.join(ROOT, 'apps');
-  const slugs = (await readdir(appsDir, { withFileTypes: true }))
-    .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
-    .map((e) => e.name)
-    .sort();
+  const requested = [
+    ...(args.app ? [args.app] : []),
+    ...(args.apps ? String(args.apps).split(',').map((s) => s.trim()).filter(Boolean) : []),
+  ];
 
-  if (slugs.length === 0) {
-    throw new Error('No games found in apps/ to split');
+  let slugs = [];
+  if (requested.length > 0) {
+    slugs = [...new Set(requested)].sort();
+    for (const slug of slugs) {
+      assertSlug(slug);
+      if (!(await exists(path.join(appsDir, slug, 'package.json')))) {
+        throw new Error(`Requested game not found in mother repo apps/: ${slug}`);
+      }
+    }
+  } else {
+    slugs = (await readdir(appsDir, { withFileTypes: true }))
+      .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+      .map((e) => e.name)
+      .sort();
   }
 
-  // 1. 拆仓前置铁律：逐款复核商业合规、商标防雷与 adsEnabled 门禁，任一不过拒绝拆仓！
+  if (slugs.length === 0) {
+    throw new Error('No games found in apps/ to sync into game pack');
+  }
+
+  // 1. 入仓双门禁铁律：(A) Stage 4 正式封版门禁 + (B) 商业合规、商标防雷与 adsEnabled 门禁
   for (const slug of slugs) {
     assertSlug(slug);
+    const statusPath = path.join(appsDir, slug, '_artifacts', 'STATUS.md');
+    if (!allowUnsealed) {
+      if (!(await exists(statusPath))) {
+        throw new Error(`Refusing to sync ${slug}: missing _artifacts/STATUS.md (must reach Stage 4 sealed first)`);
+      }
+      const statusContent = await (await import('node:fs/promises')).readFile(statusPath, 'utf8');
+      if (!isGameSealedStage4(statusContent)) {
+        throw new Error(
+          `Refusing to sync ${slug}: game has NOT completed Stage 4 final seal yet (pass --allow-unsealed true only if intentional)`,
+        );
+      }
+    }
     const check = await auditSingleRelease(path.join(appsDir, slug));
     if (!check.passed) {
-      throw new Error(`Refusing to split ${slug} before compliance & ad gate passes:\n- ${check.violations.join('\n- ')}`);
+      throw new Error(`Refusing to sync ${slug} before compliance & ad gate passes:\n- ${check.violations.join('\n- ')}`);
     }
   }
 
-  // 2. 组装独立自包含的 games-pack 仓库骨架
+  // 2. 初始化或增量更新独立自包含的 games-pack 仓库骨架与共享内核快照
   await mkdir(path.join(destDir, 'apps'), { recursive: true });
   await mkdir(path.join(destDir, 'packages'), { recursive: true });
   await mkdir(path.join(destDir, 'scripts', 'lib'), { recursive: true });
@@ -215,7 +249,8 @@ export async function splitGamePack(args) {
   };
   await writeFile(path.join(destDir, 'package.json'), `${JSON.stringify(packPkg, null, 2)}\n`);
 
-  // 锁定当前版本的 @factory/game-core 快照，确保分片仓在云端 CI 与未来多年内零破坏性依赖漂移
+  // 同步最新版本的 @factory/game-core 快照，确保新增游戏依赖的新内核 API 零漂移
+  await rm(path.join(destDir, 'packages', 'game-core'), { recursive: true, force: true });
   await cp(path.join(ROOT, 'packages', 'game-core'), path.join(destDir, 'packages', 'game-core'), {
     recursive: true,
     filter: (source) => path.basename(source) !== 'node_modules',
@@ -235,19 +270,33 @@ export async function splitGamePack(args) {
     await cp(path.join(ROOT, 'scripts', rel), path.join(destDir, 'scripts', rel));
   }
 
-  await writeFile(path.join(destDir, '.github', 'workflows', 'sync-cloudflare.yml'), WORKFLOW_YAML);
-  await writeFile(
-    path.join(destDir, 'README.md'),
-    `# ${packName}\n\nROSGames H5 游戏矩阵分片仓库（本仓收录 ${slugs.length} 款已通过商业合规、商标防雷与广告门禁强检的纯净游戏）。\n\n## 日常同步流程\n\n1. 本地修改或新增游戏后运行：\`node scripts/audit-release.mjs --all true\`\n2. 推送至 GitHub \`main\` 分支：\`git push\`\n3. GitHub Actions（\`.github/workflows/sync-cloudflare.yml\`）将自动检测发生变动的 \`apps/<slug>\`，在云端编译并按不可变版本号推送到 Cloudflare R2 与 D1 目录数据库。\n`,
-  );
-
-  // 3. 逐款拷入纯净游戏源码与缩略图
-  for (const slug of slugs) {
-    await copyCleanGame(path.join(appsDir, slug), path.join(destDir, 'apps', slug));
+  if (!(await exists(path.join(destDir, '.github', 'workflows', 'sync-cloudflare.yml')))) {
+    await writeFile(path.join(destDir, '.github', 'workflows', 'sync-cloudflare.yml'), WORKFLOW_YAML);
   }
 
-  // 4. 初始化独立 Git 仓库
-  await run('git', ['init', '-b', 'main'], { cwd: destDir });
+  // 3. 逐款拷入（或覆盖升级）纯净游戏源码与缩略图
+  for (const slug of slugs) {
+    const targetGameDir = path.join(destDir, 'apps', slug);
+    if (await exists(targetGameDir)) {
+      await rm(targetGameDir, { recursive: true, force: true });
+    }
+    await copyCleanGame(path.join(appsDir, slug), targetGameDir);
+  }
+
+  const allPackGames = (await readdir(path.join(destDir, 'apps'), { withFileTypes: true }))
+    .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+    .map((e) => e.name)
+    .sort();
+
+  await writeFile(
+    path.join(destDir, 'README.md'),
+    `# ${packName}\n\nROSGames H5 游戏矩阵分片仓库（本仓当前收录 ${allPackGames.length} 款已通过 Stage 4 正式封版、商业合规、商标防雷与广告门禁强检的纯净游戏）。\n\n## 日常同步流程\n\n1. 在母仓完成新游戏 Stage 4 封版、合规审查与广告开关确认后运行：\`node scripts/split-game-pack.mjs --pack ${packName} --app <slug>\`\n2. 在本仓运行校验：\`node scripts/audit-release.mjs --all true\`\n3. 推送至 GitHub \`main\` 分支：\`git push\`\n4. GitHub Actions（\`.github/workflows/sync-cloudflare.yml\`）将自动检测发生变动的 \`apps/<slug>\`，在云端编译并按不可变版本号推送到 Cloudflare R2 与 D1 目录数据库。\n`,
+  );
+
+  // 4. 若首次建仓则初始化 Git
+  if (!(await exists(path.join(destDir, '.git')))) {
+    await run('git', ['init', '-b', 'main'], { cwd: destDir });
+  }
 
   // 5. 将母仓原始带重型母图的 apps/<slug> 安全移入外部艺术归档目录，彻底净化母仓 apps/
   await mkdir(archiveDir, { recursive: true });
@@ -274,17 +323,25 @@ export async function splitGamePack(args) {
 
   const packCleanBytes = await calcDirBytes(destDir);
   const summary = {
+    mode: isIncremental ? 'incremental' : 'initial',
     packName,
     destDir,
     archiveDir,
-    gamesMoved: slugs.length,
+    gamesSyncedNow: slugs.length,
+    totalGamesInPack: allPackGames.length,
     slugs,
     cleanRepoSizeMB: Number((packCleanBytes / 1048576).toFixed(2)),
+    capacityHint:
+      allPackGames.length >= 100
+        ? `Pack ${packName} has reached ${allPackGames.length} games (>=100). Start next shard (e.g. games-pack-02) for future batches.`
+        : null,
   };
   console.log(JSON.stringify(summary, null, 2));
   return summary;
 }
 
 if (isMain(import.meta.url)) {
-  await cli(() => splitGamePack(parseArgs(process.argv.slice(2), ['pack', 'dest', 'archive'])));
+  await cli(() =>
+    splitGamePack(parseArgs(process.argv.slice(2), ['pack', 'dest', 'archive', 'app', 'apps', 'allow-unsealed'])),
+  );
 }
