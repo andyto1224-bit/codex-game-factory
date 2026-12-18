@@ -17,3 +17,6 @@ apps/*/_artifacts/_live_capture/
 apps/*/_artifacts/_sim100/
 apps/*/_artifacts/visual/
 apps/*/_artifacts/masters/
+# 母仓是游戏开发区：apps/ 下的游戏只在本地开发，不进母仓 Git（发布版本由 split-game-pack 复制进 games-pack-*）
+apps/*
+!apps/.gitkeep

@@ -1,4 +1,4 @@
-import { cp, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ROOT, assertSlug, cli, exists, isMain, parseArgs, readJson, run } from './lib/common.mjs';
 import { auditSingleRelease } from './audit-release.mjs';
@@ -157,14 +157,13 @@ function isGameSealedStage4(statusText) {
 
 /**
  * 将母仓 apps/* 下已正式封版且 100% 通过商业合规与广告开关门禁的游戏，
- * 初次拆分或增量同步至独立分片仓库（如 D:\games-pack-01），
- * 同时将原始重型母图草稿无损归档至外部备份目录，保持母仓纯净。
+ * 只复制发布所需的干净代码到独立分片仓库（如 D:\games-pack-01），初次建仓或增量更新均可。
+ * 母仓 apps/<slug> 是开发区，保留全部文件（含母图），本脚本绝不移动或删除。
  */
 export async function splitGamePack(args) {
   const packName = args.pack || 'games-pack-01';
   assertSlug(packName);
   const destDir = path.resolve(args.dest || path.join(path.dirname(ROOT), packName));
-  const archiveDir = path.resolve(args.archive || `${destDir}-art-archive`);
   const allowUnsealed = args['allow-unsealed'] === 'true';
   const isIncremental = await exists(destDir);
 
@@ -202,7 +201,7 @@ export async function splitGamePack(args) {
       if (!(await exists(statusPath))) {
         throw new Error(`Refusing to sync ${slug}: missing _artifacts/STATUS.md (must reach Stage 4 sealed first)`);
       }
-      const statusContent = await (await import('node:fs/promises')).readFile(statusPath, 'utf8');
+      const statusContent = await readFile(statusPath, 'utf8');
       if (!isGameSealedStage4(statusContent)) {
         throw new Error(
           `Refusing to sync ${slug}: game has NOT completed Stage 4 final seal yet (pass --allow-unsealed true only if intentional)`,
@@ -298,35 +297,12 @@ export async function splitGamePack(args) {
     await run('git', ['init', '-b', 'main'], { cwd: destDir });
   }
 
-  // 5. 将母仓原始带重型母图的 apps/<slug> 安全移入外部艺术归档目录，彻底净化母仓 apps/
-  await mkdir(archiveDir, { recursive: true });
-  for (const slug of slugs) {
-    const targetArchive = path.join(archiveDir, slug);
-    if (await exists(targetArchive)) {
-      await rm(targetArchive, { recursive: true, force: true });
-    }
-    try {
-      await rename(path.join(appsDir, slug), targetArchive);
-    } catch (err) {
-      if (err && (err.code === 'EPERM' || err.code === 'EXDEV' || err.code === 'EBUSY')) {
-        await cp(path.join(appsDir, slug), targetArchive, {
-          recursive: true,
-          filter: (src) => path.basename(src) !== 'node_modules',
-        });
-        await rm(path.join(appsDir, slug), { recursive: true, force: true });
-      } else {
-        throw err;
-      }
-    }
-  }
-  await writeFile(path.join(appsDir, '.gitkeep'), '');
-
+  // 5. 母仓保持原样：apps/<slug> 是开发区（含母图与全部工件），只复制、绝不移动或删除
   const packCleanBytes = await calcDirBytes(destDir);
   const summary = {
     mode: isIncremental ? 'incremental' : 'initial',
     packName,
     destDir,
-    archiveDir,
     gamesSyncedNow: slugs.length,
     totalGamesInPack: allPackGames.length,
     slugs,
@@ -342,6 +318,6 @@ export async function splitGamePack(args) {
 
 if (isMain(import.meta.url)) {
   await cli(() =>
-    splitGamePack(parseArgs(process.argv.slice(2), ['pack', 'dest', 'archive', 'app', 'apps', 'allow-unsealed'])),
+    splitGamePack(parseArgs(process.argv.slice(2), ['pack', 'dest', 'app', 'apps', 'allow-unsealed'])),
   );
 }

@@ -376,7 +376,6 @@ test('split-game-pack blocks unsealed games and supports incremental --app sync 
 
   const tmpRoot = path.join(os.tmpdir(), `pack-test-${process.pid}-${Date.now()}`);
   const destDir = path.join(tmpRoot, 'games-pack-01');
-  const archiveDir = path.join(tmpRoot, 'games-pack-01-art-archive');
 
   try {
     // 1. 未封版（Stage 3 WAITING_FOR_HUMAN_GATE_2）必须被自动拦截，禁止误入分片仓
@@ -385,7 +384,7 @@ test('split-game-pack blocks unsealed games and supports incremental --app sync 
       '# STATUS\n- 当前阶段：Stage 3 · WAITING_FOR_HUMAN_GATE_2\n',
     );
     await assert.rejects(
-      splitGamePack({ pack: 'games-pack-01', app: g1.name, dest: destDir, archive: archiveDir }),
+      splitGamePack({ pack: 'games-pack-01', app: g1.name, dest: destDir }),
       /NOT completed Stage 4 final seal/,
     );
 
@@ -394,7 +393,7 @@ test('split-game-pack blocks unsealed games and supports incremental --app sync 
       path.join(g1.directory, '_artifacts', 'STATUS.md'),
       '# STATUS\n- 当前阶段：Stage 4 · Step 09–11 正式封版完成\n',
     );
-    const res1 = await splitGamePack({ pack: 'games-pack-01', app: g1.name, dest: destDir, archive: archiveDir });
+    const res1 = await splitGamePack({ pack: 'games-pack-01', app: g1.name, dest: destDir });
     assert.equal(res1.mode, 'initial');
     assert.equal(res1.totalGamesInPack, 1);
 
@@ -403,11 +402,14 @@ test('split-game-pack blocks unsealed games and supports incremental --app sync 
       path.join(g2.directory, '_artifacts', 'STATUS.md'),
       '# STATUS\n- 当前阶段：Stage 4 · Step 09–11 正式封版完成\n',
     );
-    const res2 = await splitGamePack({ pack: 'games-pack-01', app: g2.name, dest: destDir, archive: archiveDir });
+    const res2 = await splitGamePack({ pack: 'games-pack-01', app: g2.name, dest: destDir });
     assert.equal(res2.mode, 'incremental');
     assert.equal(res2.totalGamesInPack, 2);
     assert.equal(await exists(path.join(destDir, 'apps', g1.name, 'game.meta.json')), true);
     assert.equal(await exists(path.join(destDir, 'apps', g2.name, 'game.meta.json')), true);
+    // 母仓开发区原件必须完整保留（只复制，不移动）
+    assert.equal(await exists(path.join(g1.directory, 'game.meta.json')), true);
+    assert.equal(await exists(path.join(g2.directory, 'src', 'main.ts')), true);
   } finally {
     await rm(tmpRoot, { recursive: true, force: true });
   }
