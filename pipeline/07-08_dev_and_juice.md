@@ -19,3 +19,6 @@ HUMAN GATE 2 确认记录 / 待解决问题：
 正式资源替换验证：
 ```
 退出前销毁监听、Ticker、Tween、AudioNode、贴图引用；不得出现重复输入或后台计时。
+
+## 广告开关（编码期强制）
+按 [COMPLIANCE_DEV_STANDARD.md](../docs/COMPLIANCE_DEV_STANDARD.md) §2：新建 `src/config/ads.ts` 导出 `ADS_ENABLED`，所有看广告按钮、`showRewardedAd`、`showInterstitial` 必须受其保护；关闭广告时提供金币等替代路径保证可玩。开启广告时遵守 Google H5 Games Ads 规范（主动点击、自然断点、静音暂停、失败可继续、禁止硬编码 `adsbygoogle` / `ca-pub`）。

@@ -46,3 +46,6 @@ UI 分层出图清单（Phase A 母图定稿后逐页扫描全部视觉零件做
 5. **多尺寸观感验收**：E2E 必须产出 `960×540`（门户内嵌）、`1536×864`（笔记本全屏）、`2560×1440`（2K 全屏）三档 HUD 截图；CSS 盒子尺寸须扣除切片透明安全边（容器尺寸 = 实体尺寸 ÷ (1 − 2 × padding)），四角 HUD 放在 `.hud > .metric / .hud-tools` 下以继承 `--hud-scale` 封顶，2K 全屏下 48px 工具按钮屏幕高度必须 < 60px。
 ```
 **[HUMAN GATE 1] STOP 等待人工确认**，不建玩法、不跨到 Stage 2。
+
+## 商业合规前置（命名与商标）
+立项命名前必读 [COMPLIANCE_DEV_STANDARD.md](../docs/COMPLIANCE_DEV_STANDARD.md) §1：游戏名、slug、Logo、各语言文案、主视觉与缩略图上的文字一律不得出现注册商标（Tetris / 俄罗斯方块 / Pac-Man / Candy Crush 等），经典玩法用通用词描述。在 `01_GDD.md` 增加“商标排查”小节，写明搜索过的名称与结论；在 `02_ART_UI_SPEC.md` 注明素材与字体的来源和授权。

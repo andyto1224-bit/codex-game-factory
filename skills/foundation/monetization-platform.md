@@ -11,3 +11,5 @@
 - `VITE_PLATFORM` 仅标记目标，绝不是接入真实 SDK 的证明。gd/gm/poki 上线前实现对应适配器并验证平台生命周期、广告回调和暂停恢复。
 
 验收：广告取消不复活；重复点击只产生一次请求；冷却可注入时钟测试；缺失翻译可读；Mock 不产生网络行为。
+
+广告开关：所有广告入口受 `ADS_ENABLED` 编译期开关保护，规范见 [COMPLIANCE_DEV_STANDARD.md](../../docs/COMPLIANCE_DEV_STANDARD.md) §2。

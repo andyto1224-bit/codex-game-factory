@@ -22,3 +22,6 @@ audit JS bytes / total bytes / budgets：
 dist 相对入口 / 平台 SDK 就绪情况 / 已知限制 / 回滚方式：
 ```
 性能审计只覆盖静态规则与体积，不替代真实设备帧率、GPU 和内存测试。
+
+## 合规规范引用
+封版前对照 [COMPLIANCE_DEV_STANDARD.md](../docs/COMPLIANCE_DEV_STANDARD.md) 自查，并运行 `node scripts/audit-release.mjs --app <slug>` 零违规。复制进 `games-pack-*` 后只改 `game.meta.json`（含 `adsEnabled`），不改代码。
