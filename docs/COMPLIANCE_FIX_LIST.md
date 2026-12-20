@@ -73,7 +73,7 @@
 | ceros-garden-snake | 无 | 3（已包 `ADS_ENABLED`） | 3（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
 | duck-hunter-dawn-h5 | 无 | 无（已配 `ADS_ENABLED`） | 无 | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
 | fruit-parfait-2048 | 无 | 2（已包 `ADS_ENABLED`） | 2（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
-| green-mahjong | 无 | 4（已包 `ADS_ENABLED`） | 3（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [ ] 合规/E2E/双模式构建全绿，待 `[HUMAN GATE 2]` 确认后封版入分仓 |
+| green-mahjong | 无 | 4（已包 `ADS_ENABLED`） | 3（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
 | hextris-bloom | 无 | 4（已包 `ADS_ENABLED`） | 3（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
 | isle-of-chrono | 无 | 4（已包 `ADS_ENABLED`） | 2（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
 | jelly-match | 无 | 1（已包 `ADS_ENABLED`） | 1（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
