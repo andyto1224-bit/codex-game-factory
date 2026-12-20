@@ -5,13 +5,15 @@ import path from 'node:path';
 import { ROOT, assertSlug, cli, exists, isMain, parseArgs, readJson, run, walk } from './lib/common.mjs';
 import { auditSingleRelease } from './audit-release.mjs';
 
-const WORKFLOW_YAML = `name: Sync Games to Cloudflare R2 & D1
+export const WORKFLOW_YAML = `name: Sync Games to Cloudflare R2 & D1
 
 on:
   push:
     branches: [main]
     paths:
       - 'apps/**'
+      - 'packages/**'
+      - 'scripts/**'
   workflow_dispatch:
     inputs:
       sync_all:
@@ -23,6 +25,10 @@ on:
         required: false
         default: ''
 
+concurrency:
+  group: sync-cloudflare-\${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-audit-and-sync:
     runs-on: ubuntu-latest
@@ -30,7 +36,7 @@ jobs:
       - name: Checkout Game Pack Repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -48,21 +54,39 @@ jobs:
             const fs = require("node:fs");
             const syncAll = "\${{ github.event.inputs.sync_all }}" === "true";
             const single = "\${{ github.event.inputs.target_app }}".trim();
+            const beforeSha = "\${{ github.event.before }}".trim();
+            const headSha = "\${{ github.sha }}".trim();
+            const allValidApps = () =>
+              fs.readdirSync("apps").filter(n => !n.startsWith(".") && fs.existsSync("apps/" + n + "/package.json")).sort();
             let slugs = [];
             if (single) {
+              if (!/^[a-z_][a-z0-9_-]{0,63}$/.test(single) || !fs.existsSync("apps/" + single + "/package.json")) {
+                throw new Error("Invalid or missing target_app: " + single);
+              }
               slugs = [single];
             } else if (syncAll) {
-              slugs = fs.readdirSync("apps").filter(n => !n.startsWith(".") && fs.existsSync("apps/" + n + "/package.json"));
+              slugs = allValidApps();
             } else {
               let diff = "";
-              try { diff = execSync("git diff --name-only HEAD~1 HEAD", { encoding: "utf8" }); }
-              catch { diff = execSync("git ls-files apps/", { encoding: "utf8" }); }
-              const set = new Set();
-              for (const line of diff.split(/\\r?\\n/)) {
-                const m = line.match(/^apps\\/([a-z0-9_-]+)\\//);
-                if (m && fs.existsSync("apps/" + m[1] + "/package.json")) set.add(m[1]);
+              const isZeroSha = !beforeSha || /^0+$/.test(beforeSha);
+              try {
+                const range = isZeroSha ? "HEAD~1..HEAD" : (beforeSha + ".." + headSha);
+                diff = execSync("git diff --name-only " + range, { encoding: "utf8" });
+              } catch {
+                diff = execSync("git ls-files apps/", { encoding: "utf8" });
               }
-              slugs = [...set];
+              const lines = diff.split(/\\r?\\n/).filter(Boolean);
+              const sharedTouched = lines.some(l => l.startsWith("packages/game-core/"));
+              if (sharedTouched) {
+                slugs = allValidApps();
+              } else {
+                const set = new Set();
+                for (const line of lines) {
+                  const m = line.match(/^apps\\/([a-z0-9_-]+)\\//);
+                  if (m && fs.existsSync("apps/" + m[1] + "/package.json")) set.add(m[1]);
+                }
+                slugs = [...set].sort();
+              }
             }
             console.log("Detected games:", slugs);
             fs.appendFileSync(process.env.GITHUB_OUTPUT, "apps=" + slugs.join(",") + "\\n");
@@ -86,6 +110,27 @@ jobs:
         run: |
           node scripts/publish-hub.mjs --apps "\${{ steps.changes.outputs.apps }}"
 `;
+
+export const PACK_GITIGNORE = [
+  'node_modules/',
+  'dist/',
+  'apps/*/_artifacts/_screenshots/',
+  'playwright-report/',
+  'test-results/',
+  '.env',
+  '.env.*.local',
+  '*.log',
+  '.DS_Store',
+  '*.zip',
+  'apps/*/visual/',
+  'apps/*/_artifacts/_compare/',
+  'apps/*/_artifacts/_live_capture/',
+  'apps/*/_artifacts/_sim100/',
+  'apps/*/_artifacts/visual/',
+  'apps/*/_artifacts/masters/',
+  '.keep-*/',
+  '',
+].join('\n');
 
 const ALLOWED_GAME_TOP_ENTRIES = new Set([
   'AGENTS.md',
@@ -143,11 +188,11 @@ async function copyCleanGame(srcGameDir, dstGameDir) {
 async function computeGameTreeHash(gameDir) {
   const hash = createHash('sha256');
   const targets = [];
-  for (const top of ['index.html', 'assets.manifest.json']) {
+  for (const top of ['index.html', 'assets.manifest.json', 'game.meta.json']) {
     const p = path.join(gameDir, top);
     if (await exists(p)) targets.push(p);
   }
-  for (const sub of ['src', 'public']) {
+  for (const sub of ['src', 'public', 'promo']) {
     const d = path.join(gameDir, sub);
     if (await exists(d)) targets.push(...(await walk(d, [])));
   }
@@ -254,11 +299,13 @@ export async function splitGamePack(args) {
   await mkdir(path.join(destDir, 'scripts', 'lib'), { recursive: true });
   await mkdir(path.join(destDir, '.github', 'workflows'), { recursive: true });
 
-  for (const rootFile of ['.gitignore', '.gitattributes', '.npmrc', 'tsconfig.base.json']) {
+  for (const rootFile of ['.gitattributes', '.npmrc', 'tsconfig.base.json']) {
     if (await exists(path.join(ROOT, rootFile))) {
       await cp(path.join(ROOT, rootFile), path.join(destDir, rootFile));
     }
   }
+  // 分仓专用 .gitignore：绝不能直接照搬母仓 .gitignore 里的 `apps/*` 忽略规则，否则分仓新增的游戏会被 Git 静默忽略！
+  await writeFile(path.join(destDir, '.gitignore'), PACK_GITIGNORE);
 
   await writeFile(path.join(destDir, 'pnpm-workspace.yaml'), "packages:\n  - 'packages/*'\n  - 'apps/*'\n");
 
@@ -303,9 +350,8 @@ export async function splitGamePack(args) {
     await cp(path.join(ROOT, 'scripts', rel), path.join(destDir, 'scripts', rel));
   }
 
-  if (!(await exists(path.join(destDir, '.github', 'workflows', 'sync-cloudflare.yml')))) {
-    await writeFile(path.join(destDir, '.github', 'workflows', 'sync-cloudflare.yml'), WORKFLOW_YAML);
-  }
+  // 每次同步始终更新分仓工作流模板，确保防盗链注入、多提交 diff 与并发锁保持最新
+  await writeFile(path.join(destDir, '.github', 'workflows', 'sync-cloudflare.yml'), WORKFLOW_YAML);
 
   // 3. 逐款拷入（或覆盖升级）游戏代码；分仓自有的 game.meta.json 与 promo/ 原样保留，同时记录 source.json 溯源与版本未递增预警
   const motherFactoryCommit = readGitHeadShort(ROOT);

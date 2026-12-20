@@ -193,10 +193,13 @@ describe('Game Hub Cloudflare Worker', () => {
       expect(res.status).toBe(200);
     }
 
-    // 无尾斜杠访问 /g/fruit-parfait-2048 必须 301 重定向到 /g/fruit-parfait-2048/ 保护相对资源路径
+    // 无尾斜杠访问 /g/fruit-parfait-2048 与版本化 /g/fruit-parfait-2048/v1.1.0 均必须 301 重定向补齐尾斜杠以保护相对资源路径
     const redirectRes = await worker.fetch(new Request('https://www.rosgames.com/g/fruit-parfait-2048'), env);
     expect(redirectRes.status).toBe(301);
     expect(redirectRes.headers.get('location')).toBe('https://www.rosgames.com/g/fruit-parfait-2048/');
+    const verRedirectRes = await worker.fetch(new Request('https://www.rosgames.com/g/fruit-parfait-2048/v1.1.0'), env);
+    expect(verRedirectRes.status).toBe(301);
+    expect(verRedirectRes.headers.get('location')).toBe('https://www.rosgames.com/g/fruit-parfait-2048/v1.1.0/');
 
     // 动态指针路径返回当前活跃版本 v1.1.0 并附带 CSP frame-ancestors
     const liveHtml = await worker.fetch(new Request('https://www.rosgames.com/g/fruit-parfait-2048/index.html'), env);

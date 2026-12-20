@@ -166,7 +166,8 @@ scripts/               建项、占位图、审计、静态打包、审核导出
 docs/                  架构、公共 API 与命令排错说明
 ```
 
-## 商业合规
+## 商业合规与全流程标准作业（SOP）
+- **[docs/GAME_PRODUCTION_MASTER_SOP.md](docs/GAME_PRODUCTION_MASTER_SOP.md)**：**唯一权威执行总纲**（从 0 立项制作 → 合规封版 → 物理入分片仓 → GitHub 云端构建 → Cloudflare R2/D1 上线 → 多站变现与秒级应急回滚/下架的 9 步标准流程）。
 - [docs/COMPLIANCE_DEV_STANDARD.md](docs/COMPLIANCE_DEV_STANDARD.md)：商标防雷、广告开关、防封号、隐私、防扒包、SEO 元数据开发规范（从 Stage 1 起执行）。
 - [docs/COMPLIANCE_FIX_LIST.md](docs/COMPLIANCE_FIX_LIST.md)：今后所有新游戏的前期四阶段合规规划审核门禁 & 现有 14 款存量游戏整改账本。
 - [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md)：上线前检查清单。

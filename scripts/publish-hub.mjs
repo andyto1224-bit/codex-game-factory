@@ -59,6 +59,34 @@ async function runWranglerR2Put({ account, bucket, r2Key, localFile }) {
   await run(process.execPath, [CF_ACCOUNT_CLI, 'exec', account, '--', ...r2Args]);
 }
 
+export async function rollbackRemoteGame({ slug, targetVersion, hubUrl, adminToken }) {
+  assertSlug(slug);
+  const ver = String(targetVersion || '').trim();
+  if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?$/.test(ver)) {
+    throw new Error(`Invalid semver target version: "${ver}"`);
+  }
+  const resolvedHubUrl = hubUrl || process.env.HUB_PUBLIC_URL;
+  const token = adminToken || process.env.HUB_ADMIN_API_TOKEN;
+  if (!resolvedHubUrl || !token) {
+    throw new Error('Required HUB_PUBLIC_URL (--hub-url) and HUB_ADMIN_API_TOKEN (--admin-token) to rollback live game');
+  }
+  const base = resolvedHubUrl.replace(/\/+$/, '');
+  const res = await fetch(`${base}/api/v1/admin/rollback`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ slug, targetVersion: ver }),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to rollback ${slug} to v${ver} (${res.status}): ${await res.text()}`);
+  }
+  const result = await res.json();
+  console.log(JSON.stringify(result, null, 2));
+  return result;
+}
+
 export async function setRemoteGameStatus({ slug, status, reason, hubUrl, adminToken }) {
   assertSlug(slug);
   if (!['published', 'disabled'].includes(status)) throw new Error(`Invalid status: ${status}`);
@@ -208,6 +236,10 @@ export async function publishHub(args) {
   const adminToken = args['admin-token'] || process.env.HUB_ADMIN_API_TOKEN;
   const allowOverwriteVersion = args['allow-overwrite-version'] === 'true';
 
+  if (args.rollback) {
+    if (!args['to-version']) throw new Error('Required --to-version <semver> when using --rollback <slug>');
+    return rollbackRemoteGame({ slug: args.rollback, targetVersion: args['to-version'], hubUrl, adminToken });
+  }
   if (args.disable) {
     return setRemoteGameStatus({ slug: args.disable, status: 'disabled', reason: args.reason, hubUrl, adminToken });
   }
@@ -264,6 +296,8 @@ if (isMain(import.meta.url)) {
         'sync-bridge',
         'disable',
         'enable',
+        'rollback',
+        'to-version',
         'reason',
         'allow-overwrite-version',
       ]),

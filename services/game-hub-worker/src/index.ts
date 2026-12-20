@@ -280,9 +280,14 @@ async function handleGameGateway(request: Request, url: URL, env: Env): Promise<
   const injectHotfix = env.ENABLE_HOTFIX_INJECT === 'true';
 
   // 4. 显式不可变版本路径 (/g/:slug/v1.1.0/...) -> 支持秒级紧急下架拦截；常态下 1 年 immutable 强缓存
-  const versionMatch = subPath.match(/^v([0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?)\/(.*)$/);
+  const versionMatch = subPath.match(/^v([0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?)(?:\/(.*))?$/);
   if (versionMatch) {
     const version = versionMatch[1];
+    if (versionMatch[2] === undefined) {
+      const redirectUrl = new URL(url.toString());
+      redirectUrl.pathname = `/g/${slug}/v${version}/`;
+      return Response.redirect(redirectUrl.toString(), 301);
+    }
     const innerFile = versionMatch[2] || 'index.html';
     const isHtml = innerFile.endsWith('.html');
     if (isHtml) {

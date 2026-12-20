@@ -30,7 +30,7 @@
 | SEGA | Sonic the Hedgehog |
 | Bandai Namco | Pac-Man、吃豆人 |
 | NYT | Wordle |
-| 其他 | Flappy Bird、Candy Crush、Roblox、Angry Birds / 愤怒的小鸟、Plants vs. Zombies / 植物大战僵尸 |
+| 其他 | Flappy Bird、Candy Crush、Roblox、Angry Birds / 愤怒的小鸟、Plants vs. Zombies / 植物大战僵尸、Grand Theft Auto / GTA、UNO |
 
 > 新增禁用词时，**同时**更新本表和 `audit-release.mjs` 的 `TRADEMARK_RULES`。
 

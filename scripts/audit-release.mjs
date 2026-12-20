@@ -25,6 +25,8 @@ const TRADEMARK_RULES = [
   { label: 'Roblox', pattern: /\broblox\b/i },
   { label: 'Angry Birds', pattern: /\bangry\s*birds\b|愤怒的小鸟/i },
   { label: 'Plants vs. Zombies', pattern: /\bplants\s*vs\.?\s*zombies\b|植物大战僵尸/i },
+  { label: 'Grand Theft Auto / GTA', pattern: /\b(?:grand\s+theft\s+auto|gta\s*[3456v])\b/i },
+  { label: 'UNO (Mattel 注册商标)', pattern: /\buno\s+(?:cards?|game|online)\b/i },
 ];
 
 /** 规避 COPPA 整站误判儿童定向的高危标题定位词。 */

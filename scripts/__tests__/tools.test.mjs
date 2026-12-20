@@ -422,11 +422,13 @@ test('split-game-pack copies sealed games only, never touches mother originals, 
     assert.equal(JSON.parse(await readFile(path.join(packG1, 'game.meta.json'), 'utf8')).title, 'Pack Owned Title Marker');
     assert.equal(await exists(path.join(packG1, 'promo', 'promo-512x512.webp')), true);
 
-    // 5. 新游戏 g2 增量入仓，g1 保留
+    // 5. 新游戏 g2 增量入仓，g1 保留；且分仓 .gitignore 绝不能含母仓的 `apps/*` 忽略规则（防止新游戏被 Git 静默吞掉）
     await writeFile(path.join(g2.directory, '_artifacts', 'STATUS.md'), '# STATUS\n- 当前阶段：Stage 4 · Step 09–11 正式封版完成\n');
     const res2 = await splitGamePack({ pack: 'games-pack-01', app: g2.name, dest: destDir });
     assert.equal(res2.mode, 'incremental');
     assert.equal(res2.totalGamesInPack, 2);
+    const packIgnore = await readFile(path.join(destDir, '.gitignore'), 'utf8');
+    assert.equal(/^apps\/\*$/m.test(packIgnore), false);
 
     // 6. 母仓原件绝不被修改或移走
     assert.equal(await readFile(path.join(g1.directory, 'src', 'main.ts'), 'utf8'), motherMainBefore);
