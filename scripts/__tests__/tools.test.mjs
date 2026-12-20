@@ -335,17 +335,28 @@ test('audit-release blocks registered trademarks, hardcoded ad scripts, duplicat
   const noAdGuardedCheck = await auditSingleRelease(directory, { requireThumbnails: false });
   assert.equal(noAdGuardedCheck.passed, true);
 
-  // 若开发新功能时漏包 ADS_ENABLED（哪怕 adsEnabled=true），源码 AST 守卫必须当场拦截
+  // 若开发新功能时漏包 ADS_ENABLED（哪怕 adsEnabled=true），源码 AST 守卫（含 Canvas 视频角标贴图）必须当场拦截
   meta.adsEnabled = true;
   await writeFile(path.join(directory, 'game.meta.json'), JSON.stringify(meta, null, 2));
   await writeFile(
     path.join(directory, 'src', 'unguarded-ad.ts'),
-    'export async function leak(p: { showRewardedAd(s: string): Promise<unknown> }) { return p.showRewardedAd("shop"); }',
+    'export const icon = "assets/ui/icon_video_clapper.webp"; export async function leak(p: { showRewardedAd(s: string): Promise<unknown> }) { return p.showRewardedAd("shop"); }',
   );
   const unguardedCheck = await auditSingleRelease(directory, { requireThumbnails: false });
   assert.equal(unguardedCheck.passed, false);
-  assert.equal(unguardedCheck.violations.some((v) => v.includes('ADS_ENABLED')), true);
+  assert.equal(unguardedCheck.violations.filter((v) => v.includes('ADS_ENABLED')).length, 2);
   await rm(path.join(directory, 'src', 'unguarded-ad.ts'));
+
+  // 第三方未知嵌入字体若无许可证说明必须拦截；同目录补上 OFL.txt 后立即放行
+  await mkdir(path.join(directory, 'public', 'fonts'), { recursive: true });
+  await writeFile(path.join(directory, 'public', 'fonts', 'custom-proprietary.woff2'), Buffer.from('font'));
+  const fontFail = await auditSingleRelease(directory, { requireThumbnails: false });
+  assert.equal(fontFail.passed, false);
+  assert.equal(fontFail.violations.some((v) => v.includes('custom-proprietary.woff2')), true);
+  await writeFile(path.join(directory, 'public', 'fonts', 'OFL.txt'), 'SIL Open Font License 1.1');
+  const fontPass = await auditSingleRelease(directory, { requireThumbnails: false });
+  assert.equal(fontPass.passed, true);
+  await rm(path.join(directory, 'public', 'fonts'), { recursive: true, force: true });
 
   // 注入注册商标词 + 硬编码 AdSense ca-pub 账号，必须被同时精准捕获
   await writeFile(
@@ -402,10 +413,12 @@ test('split-game-pack copies sealed games only, never touches mother originals, 
     packMeta.title = 'Pack Owned Title Marker';
     await writeFile(path.join(packG1, 'game.meta.json'), JSON.stringify(packMeta, null, 2));
 
-    // 4. 母仓更新 g1 后再次同步：代码被更新，但分仓自有的 game.meta.json 与 promo/ 保留
+    // 4. 母仓更新 g1（未升 version）后再次同步：代码被更新、source.json 记录溯源，自动发出版本未递增预警，且分仓自有的 game.meta.json 与 promo/ 保留
     await writeFile(path.join(g1.directory, 'src', 'extra.ts'), 'export const v = 2;\n');
-    await splitGamePack({ pack: 'games-pack-01', app: g1.name, dest: destDir });
+    const resReSync = await splitGamePack({ pack: 'games-pack-01', app: g1.name, dest: destDir });
     assert.equal(await exists(path.join(packG1, 'src', 'extra.ts')), true);
+    assert.equal(await exists(path.join(packG1, 'source.json')), true);
+    assert.equal(resReSync.versionBumpWarnings.length, 1);
     assert.equal(JSON.parse(await readFile(path.join(packG1, 'game.meta.json'), 'utf8')).title, 'Pack Owned Title Marker');
     assert.equal(await exists(path.join(packG1, 'promo', 'promo-512x512.webp')), true);
 

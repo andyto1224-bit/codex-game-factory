@@ -71,9 +71,15 @@ test('six screens (loading -> start -> hud -> pause -> revive -> gameover), keyb
   for (let hit = 1; hit < 10; hit += 1) await canvas.click();
   await expect(page.locator('#ui-root')).toHaveAttribute('data-screen', 'revive');
   await screenshot('04-revive');
-  await page.getByRole('button', { name: '复活', exact: true }).click();
-  await expect(page.locator('#ui-root')).toHaveAttribute('data-screen', 'hud');
-  for (let hit = 0; hit < 10; hit += 1) await canvas.click();
+  // 自适应兼容 ADS_ENABLED=true（看广告复活 -> 再打 10 分结算）与 ADS_ENABLED=false（纯无广告直接结束本局结算）两种编译模式
+  const reviveAdBtn = page.locator('button[data-action="revive-ad"]');
+  if (await reviveAdBtn.count() > 0) {
+    await reviveAdBtn.click();
+    await expect(page.locator('#ui-root')).toHaveAttribute('data-screen', 'hud');
+    for (let hit = 0; hit < 10; hit += 1) await canvas.click();
+  } else {
+    await page.locator('button[data-action="finish"]').click();
+  }
   await expect(page.locator('#ui-root')).toHaveAttribute('data-screen', 'gameover');
   await screenshot('05-gameover');
   // PC 键盘快捷键闭环：结算页 R 重开 -> 空格操作 -> Esc 暂停/继续 -> M 静音切换

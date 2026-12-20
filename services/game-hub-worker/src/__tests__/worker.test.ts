@@ -32,6 +32,33 @@ function createMemoryHubEnv(): { env: Env; putR2: (key: string, text: string) =>
         return makeStmt(sql, values);
       },
       async first<T>() {
+        if (sql.includes('SELECT active_version, status FROM games')) {
+          const slug = String(bound[0]);
+          const row = gamesTable.get(slug);
+          return (row ? ({ active_version: row.active_version, status: row.status } as T) : null);
+        }
+        if (sql.includes('SELECT slug, active_version, status, updated_at FROM games')) {
+          const slug = String(bound[0]);
+          const row = gamesTable.get(slug);
+          return (row
+            ? ({
+                slug: row.slug,
+                active_version: row.active_version,
+                status: row.status,
+                updated_at: row.updated_at,
+              } as T)
+            : null);
+        }
+        if (sql.includes('SELECT status FROM games')) {
+          const slug = String(bound[0]);
+          const row = gamesTable.get(slug);
+          return (row ? ({ status: row.status } as T) : null);
+        }
+        if (sql.includes('SELECT slug FROM games')) {
+          const slug = String(bound[0]);
+          const row = gamesTable.get(slug);
+          return (row ? ({ slug: row.slug } as T) : null);
+        }
         if (sql.includes('SELECT active_version FROM games')) {
           const slug = String(bound[0]);
           const row = gamesTable.get(slug);
@@ -45,6 +72,11 @@ function createMemoryHubEnv(): { env: Env; putR2: (key: string, text: string) =>
         return null;
       },
       async all<T>() {
+        if (sql.includes('FROM game_releases')) {
+          const slug = String(bound[0]);
+          const rows = [...releasesTable.values()].filter((r) => r.slug === slug);
+          return { results: rows as T[] };
+        }
         const rows = [...gamesTable.values()].filter((r) => r.status === 'published');
         return { results: rows as T[] };
       },
@@ -80,6 +112,12 @@ function createMemoryHubEnv(): { env: Env; putR2: (key: string, text: string) =>
           const existing = gamesTable.get(String(bound[2]));
           if (existing) {
             existing.active_version = bound[0];
+            existing.updated_at = bound[1];
+          }
+        } else if (sql.includes('UPDATE games SET status')) {
+          const existing = gamesTable.get(String(bound[2]));
+          if (existing) {
+            existing.status = bound[0];
             existing.updated_at = bound[1];
           }
         }
@@ -190,5 +228,47 @@ describe('Game Hub Cloudflare Worker', () => {
     expect(rbRes.status).toBe(200);
     const afterRollback = await worker.fetch(new Request('https://www.rosgames.com/g/fruit-parfait-2048/index.html'), env);
     expect(await afterRollback.text()).toContain('v1.0.0');
+
+    // 查询线上已发布版本列表（供 publish-hub 不可变版本防覆盖锁使用）
+    const infoRes = await (
+      await worker.fetch(
+        new Request('https://www.rosgames.com/api/v1/admin/game-info?slug=fruit-parfait-2048', {
+          headers: { authorization: 'Bearer secret-admin-token' },
+        }),
+        env,
+      )
+    ).json() as { exists: boolean; releases: { version: string }[] };
+    expect(infoRes.exists).toBe(true);
+    expect(infoRes.releases.map((r) => r.version).sort()).toEqual(['1.0.0', '1.1.0']);
+
+    // 秒级紧急下架（DMCA / 严重故障应急开关）：Feed 自动剔除，/g/:slug/index.html 与版本化 HTML 立即返回 410 Gone
+    const disableRes = await worker.fetch(
+      new Request('https://www.rosgames.com/api/v1/admin/set-status', {
+        method: 'POST',
+        headers: { authorization: 'Bearer secret-admin-token', 'content-type': 'application/json' },
+        body: JSON.stringify({ slug: 'fruit-parfait-2048', status: 'disabled', reason: 'emergency-maintenance' }),
+      }),
+      env,
+    );
+    expect(disableRes.status).toBe(200);
+    const blockedLive = await worker.fetch(new Request('https://www.rosgames.com/g/fruit-parfait-2048/index.html'), env);
+    expect(blockedLive.status).toBe(410);
+    const blockedVerHtml = await worker.fetch(new Request('https://www.rosgames.com/g/fruit-parfait-2048/v1.1.0/index.html'), env);
+    expect(blockedVerHtml.status).toBe(410);
+    const feedAfterDisable = await (await worker.fetch(new Request('https://www.rosgames.com/api/v1/feed?token=secret-feed-token'), env)).json() as { count: number };
+    expect(feedAfterDisable.count).toBe(0);
+
+    // 秒级恢复上架
+    const enableRes = await worker.fetch(
+      new Request('https://www.rosgames.com/api/v1/admin/set-status', {
+        method: 'POST',
+        headers: { authorization: 'Bearer secret-admin-token', 'content-type': 'application/json' },
+        body: JSON.stringify({ slug: 'fruit-parfait-2048', status: 'published' }),
+      }),
+      env,
+    );
+    expect(enableRes.status).toBe(200);
+    const restoredLive = await worker.fetch(new Request('https://www.rosgames.com/g/fruit-parfait-2048/index.html'), env);
+    expect(restoredLive.status).toBe(200);
   });
 });

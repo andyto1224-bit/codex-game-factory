@@ -39,6 +39,12 @@ const MOCK_AD_PLACEHOLDER_PATTERN = /模拟激励视频|模拟广告|mock\s+rewa
 /** 关闭广告模式 (adsEnabled === false) 下严禁残留的看广告领奖 UI 动作属性。 */
 const DISABLED_AD_UI_ACTION_PATTERN = /data-action\s*=\s*["'](?:revive-ad|watch-shop-ad|watch-ad|double-ad|ad-revive|reward-ad|rescue-ad|free-coins-ad|double-victory-coins|shop-free-coins|shop-free-gems|double-gems|revive-watch|ad-shells|free-shop-coins|workshop-free-coins|double-settlement)["']|🎬/i;
 
+/** Canvas / UI 精灵广告角标贴图路径（如 icon_video_clapper.webp、btn_shop_video_ad.webp），必须与 DOM 按钮一样受 ADS_ENABLED 开关保护。 */
+const CANVAS_AD_SPRITE_PATTERN = /(?:^|\/)(?:icon_video(?:_clapper|_ad)?|btn_(?:shop_)?video_ad|video_clapper|film_ad_icon)\.(?:webp|png|svg)$/i;
+
+/** 已知开源可商用且允许 Web 嵌入的标准字体白名单（OFL-1.1 / CC0）。 */
+const KNOWN_OPEN_COMMERCIAL_FONTS = /^(?:fredoka|nunito|quicksand|baloo|rubik|outfit|inter|poppins|noto-sans|kenney)/i;
+
 function tokenizeWords(text) {
   return new Set(
     String(text)
@@ -152,12 +158,12 @@ function scanSourceStringsForCompliance(filePath, relName, content, adsEnabled, 
     if (MOCK_AD_PLACEHOLDER_PATTERN.test(text)) {
       violations.push(`${relName}:${line} 残留模拟广告白盒占位文案: "${text.trim().slice(0, 60)}"`);
     }
-    if (DISABLED_AD_UI_ACTION_PATTERN.test(text)) {
+    if (DISABLED_AD_UI_ACTION_PATTERN.test(text) || CANVAS_AD_SPRITE_PATTERN.test(text.trim())) {
       const guarded = isNodeGuardedByAdsEnabled(astNode);
       if (adsEnabled === false && !guarded) {
-        violations.push(`${relName}:${line} adsEnabled=false 无广告模式下仍渲染了未受 ADS_ENABLED 保护的看广告领奖按钮属性`);
+        violations.push(`${relName}:${line} adsEnabled=false 无广告模式下仍渲染了未受 ADS_ENABLED 保护的看广告按钮或视频角标贴图`);
       } else if (enforceSourceAdGuard && !guarded) {
-        violations.push(`${relName}:${line} 看广告领奖按钮属性必须受 ADS_ENABLED 编译期开关保护`);
+        violations.push(`${relName}:${line} 看广告按钮或视频角标贴图必须受 ADS_ENABLED 编译期开关保护`);
       }
     }
   };
@@ -379,15 +385,44 @@ export async function auditSingleRelease(project, options = {}) {
     }
   }
 
-  // 5. 扫描 public/ 单音频阻塞体积上限
+  // 5. 扫描 public/ 与 src/ 中的单音频阻塞体积上限 + 网页嵌入字体商用授权检查
   const publicDir = path.join(project, 'public');
+  const fontCandidates = [];
   if (await exists(publicDir)) {
-    const audioFiles = (await walk(publicDir, [])).filter((f) => /\.(?:mp3|ogg|wav)$/i.test(f));
-    for (const file of audioFiles) {
-      const { size } = await stat(file);
-      if (size > MAX_SINGLE_AUDIO_BYTES) {
-        const relName = path.relative(project, file).split(path.sep).join('/');
-        violations.push(`${relName} 单个音频体积过大 (${(size / 1048576).toFixed(2)} MiB > 2.50 MiB)，会拖慢首屏秒开率`);
+    const pubFiles = await walk(publicDir, []);
+    for (const file of pubFiles) {
+      if (/\.(?:mp3|ogg|wav)$/i.test(file)) {
+        const { size } = await stat(file);
+        if (size > MAX_SINGLE_AUDIO_BYTES) {
+          const relName = path.relative(project, file).split(path.sep).join('/');
+          violations.push(`${relName} 单个音频体积过大 (${(size / 1048576).toFixed(2)} MiB > 2.50 MiB)，会拖慢首屏秒开率`);
+        }
+      } else if (/\.(?:ttf|otf|woff|woff2)$/i.test(file)) {
+        fontCandidates.push(file);
+      }
+    }
+  }
+  if (await exists(srcDir)) {
+    const srcFonts = (await walk(srcDir, [])).filter((f) => /\.(?:ttf|otf|woff|woff2)$/i.test(f));
+    fontCandidates.push(...srcFonts);
+  }
+  if (fontCandidates.length > 0) {
+    let artSpecText = '';
+    const artSpecPath = path.join(project, '_artifacts', '02_ART_UI_SPEC.md');
+    if (await exists(artSpecPath)) {
+      artSpecText = await readFile(artSpecPath, 'utf8');
+    }
+    const artSpecHasLicense = /\b(?:OFL|SIL\s+Open\s+Font|Apache-2\.0|CC0|MIT\s+License|商用授权|开源字体)\b/i.test(artSpecText);
+    for (const fontFile of fontCandidates) {
+      const base = path.basename(fontFile);
+      if (KNOWN_OPEN_COMMERCIAL_FONTS.test(base)) continue;
+      const fontDir = path.dirname(fontFile);
+      const hasSiblingLicense = (await exists(path.join(fontDir, 'OFL.txt')))
+        || (await exists(path.join(fontDir, 'LICENSE')))
+        || (await exists(path.join(fontDir, 'LICENSE.txt')));
+      if (!hasSiblingLicense && !artSpecHasLicense) {
+        const relName = path.relative(project, fontFile).split(path.sep).join('/');
+        violations.push(`${relName} 第三方嵌入字体缺少商用许可证说明（请在字体同目录放置 OFL.txt / LICENSE，或在 _artifacts/02_ART_UI_SPEC.md 登记字体许可证）`);
       }
     }
   }

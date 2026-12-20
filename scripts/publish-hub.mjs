@@ -59,6 +59,31 @@ async function runWranglerR2Put({ account, bucket, r2Key, localFile }) {
   await run(process.execPath, [CF_ACCOUNT_CLI, 'exec', account, '--', ...r2Args]);
 }
 
+export async function setRemoteGameStatus({ slug, status, reason, hubUrl, adminToken }) {
+  assertSlug(slug);
+  if (!['published', 'disabled'].includes(status)) throw new Error(`Invalid status: ${status}`);
+  const resolvedHubUrl = hubUrl || process.env.HUB_PUBLIC_URL;
+  const token = adminToken || process.env.HUB_ADMIN_API_TOKEN;
+  if (!resolvedHubUrl || !token) {
+    throw new Error('Required HUB_PUBLIC_URL (--hub-url) and HUB_ADMIN_API_TOKEN (--admin-token) to change live game status');
+  }
+  const base = resolvedHubUrl.replace(/\/+$/, '');
+  const res = await fetch(`${base}/api/v1/admin/set-status`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ slug, status, reason: reason ?? null }),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to set status=${status} for ${slug} (${res.status}): ${await res.text()}`);
+  }
+  const result = await res.json();
+  console.log(JSON.stringify(result, null, 2));
+  return result;
+}
+
 /**
  * 将通过全部构建审计与商业合规强检的游戏按不可变版本号发布至 Cloudflare R2 + D1 分发中心，并预热边缘缓存。
  *
@@ -66,10 +91,36 @@ async function runWranglerR2Put({ account, bucket, r2Key, localFile }) {
  *   云端 GitHub Actions 增量同步：node scripts/publish-hub.mjs --apps game-a,game-b --hub-url https://www.rosgames.com
  *   云端或本地全量同步：node scripts/publish-hub.mjs --all true [--account rosgames] --hub-url https://www.rosgames.com
  *   同步门户桥接脚本：node scripts/publish-hub.mjs --sync-bridge true [--account rosgames]
+ *   秒级紧急下架游戏：node scripts/publish-hub.mjs --disable <slug> [--reason "DMCA / hotfix"]
+ *   秒级恢复上架游戏：node scripts/publish-hub.mjs --enable <slug>
  */
-export async function publishSingleGame({ app, account = 'rosgames', bucket = DEFAULT_BUCKET, hubUrl, adminToken }) {
+export async function publishSingleGame({ app, account = 'rosgames', bucket = DEFAULT_BUCKET, hubUrl, adminToken, allowOverwriteVersion = false }) {
   assertSlug(app);
   const project = await appPath(app);
+  const pkg = await readJson(path.join(project, 'package.json'));
+  const version = String(pkg.version || '1.0.0').trim();
+  if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?$/.test(version)) {
+    throw new Error(`Invalid semver version "${version}" in apps/${app}/package.json`);
+  }
+
+  // 0. 不可变版本防覆盖锁：R2 静态资源配置了 1 年 immutable 强缓存，若线上已发布过相同 v<version>，拒绝覆盖旧版本号，强制要求递增 version！
+  const resolvedHubUrl = hubUrl || process.env.HUB_PUBLIC_URL;
+  const token = adminToken || process.env.HUB_ADMIN_API_TOKEN;
+  if (resolvedHubUrl && token && !allowOverwriteVersion) {
+    const base = resolvedHubUrl.replace(/\/+$/, '');
+    const infoRes = await fetch(`${base}/api/v1/admin/game-info?slug=${encodeURIComponent(app)}`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    if (infoRes.ok) {
+      const info = await infoRes.json();
+      const alreadyReleased = Array.isArray(info?.releases) && info.releases.some((r) => r?.version === version);
+      if (alreadyReleased) {
+        throw new Error(
+          `Immutable version lock blocked ${app}@v${version}: release v${version} already exists in Cloudflare D1/R2 (1-year immutable CDN cache). Please bump "version" in apps/${app}/package.json (e.g. patch +1) before publishing!`,
+        );
+      }
+    }
+  }
 
   // 1. 强制执行生产打包 + 性能/相对路径审计 + 商标/零内置广告/adsEnabled/SEO 图文合规强检
   await deployStatic({ app, platform: 'rosgames' });
@@ -78,12 +129,7 @@ export async function publishSingleGame({ app, account = 'rosgames', bucket = DE
     throw new Error(`Compliance gate blocked ${app}:\n- ${compliance.violations.join('\n- ')}`);
   }
 
-  const pkg = await readJson(path.join(project, 'package.json'));
   const meta = await readJson(path.join(project, 'game.meta.json'));
-  const version = String(pkg.version || '1.0.0').trim();
-  if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?$/.test(version)) {
-    throw new Error(`Invalid semver version "${version}" in apps/${app}/package.json`);
-  }
 
   // 2. 按不可变版本目录上传 dist/* 与 promo/*.webp 至 R2
   const distDir = await safePath(project, 'dist');
@@ -107,8 +153,6 @@ export async function publishSingleGame({ app, account = 'rosgames', bucket = DE
   await runWranglerR2Put({ account, bucket, r2Key: `games/${app}/v${version}/promo/promo-512x512.webp`, localFile: thumb11 });
 
   // 3. 原子注册/更新 D1 目录版本指针并自动预热首屏缓存
-  const resolvedHubUrl = hubUrl || process.env.HUB_PUBLIC_URL;
-  const token = adminToken || process.env.HUB_ADMIN_API_TOKEN;
   if (resolvedHubUrl && token) {
     const base = resolvedHubUrl.replace(/\/+$/, '');
     const upsertRes = await fetch(`${base}/api/v1/admin/upsert-game`, {
@@ -162,6 +206,14 @@ export async function publishHub(args) {
   const bucket = args.bucket || process.env.R2_BUCKET_NAME || DEFAULT_BUCKET;
   const hubUrl = args['hub-url'] || process.env.HUB_PUBLIC_URL;
   const adminToken = args['admin-token'] || process.env.HUB_ADMIN_API_TOKEN;
+  const allowOverwriteVersion = args['allow-overwrite-version'] === 'true';
+
+  if (args.disable) {
+    return setRemoteGameStatus({ slug: args.disable, status: 'disabled', reason: args.reason, hubUrl, adminToken });
+  }
+  if (args.enable) {
+    return setRemoteGameStatus({ slug: args.enable, status: 'published', reason: args.reason, hubUrl, adminToken });
+  }
 
   if (args['sync-bridge'] === 'true') {
     const bridgeFile = path.join(ROOT, 'packages', 'game-core', 'portal', 'portal-bridge.js');
@@ -176,7 +228,7 @@ export async function publishHub(args) {
     const published = [];
     for (const slug of slugs) {
       if (await exists(path.join(ROOT, 'apps', slug, 'package.json'))) {
-        published.push(await publishSingleGame({ app: slug, account, bucket, hubUrl, adminToken }));
+        published.push(await publishSingleGame({ app: slug, account, bucket, hubUrl, adminToken, allowOverwriteVersion }));
       }
     }
     return published;
@@ -189,15 +241,32 @@ export async function publishHub(args) {
       .sort();
     const published = [];
     for (const slug of entries) {
-      published.push(await publishSingleGame({ app: slug, account, bucket, hubUrl, adminToken }));
+      published.push(await publishSingleGame({ app: slug, account, bucket, hubUrl, adminToken, allowOverwriteVersion }));
     }
     return published;
   }
 
-  if (!args.app) throw new Error('Required: --app <slug> (or --apps a,b / --all true / --sync-bridge true)');
-  return publishSingleGame({ app: args.app, account, bucket, hubUrl, adminToken });
+  if (!args.app) throw new Error('Required: --app <slug> (or --apps a,b / --all true / --sync-bridge true / --disable <slug> / --enable <slug>)');
+  return publishSingleGame({ app: args.app, account, bucket, hubUrl, adminToken, allowOverwriteVersion });
 }
 
 if (isMain(import.meta.url)) {
-  await cli(() => publishHub(parseArgs(process.argv.slice(2), ['app', 'apps', 'all', 'account', 'bucket', 'hub-url', 'admin-token', 'sync-bridge'])));
+  await cli(() =>
+    publishHub(
+      parseArgs(process.argv.slice(2), [
+        'app',
+        'apps',
+        'all',
+        'account',
+        'bucket',
+        'hub-url',
+        'admin-token',
+        'sync-bridge',
+        'disable',
+        'enable',
+        'reason',
+        'allow-overwrite-version',
+      ]),
+    ),
+  );
 }

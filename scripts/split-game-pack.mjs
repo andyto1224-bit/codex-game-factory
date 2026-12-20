@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { ROOT, assertSlug, cli, exists, isMain, parseArgs, readJson, run } from './lib/common.mjs';
+import { ROOT, assertSlug, cli, exists, isMain, parseArgs, readJson, run, walk } from './lib/common.mjs';
 import { auditSingleRelease } from './audit-release.mjs';
 
 const WORKFLOW_YAML = `name: Sync Games to Cloudflare R2 & D1
@@ -80,6 +82,7 @@ jobs:
           R2_BUCKET_NAME: \${{ secrets.R2_BUCKET_NAME || 'rosgames-hub-assets' }}
           HUB_PUBLIC_URL: \${{ secrets.HUB_PUBLIC_URL || 'https://www.rosgames.com' }}
           HUB_ADMIN_API_TOKEN: \${{ secrets.HUB_ADMIN_API_TOKEN }}
+          VITE_ALLOWED_HOSTS: \${{ secrets.ALLOWED_HOSTS || 'rosgames.com,*.rosgames.com,localhost,127.0.0.1' }}
         run: |
           node scripts/publish-hub.mjs --apps "\${{ steps.changes.outputs.apps }}"
 `;
@@ -135,6 +138,38 @@ async function copyCleanGame(srcGameDir, dstGameDir) {
       }
     }
   }
+}
+
+async function computeGameTreeHash(gameDir) {
+  const hash = createHash('sha256');
+  const targets = [];
+  for (const top of ['index.html', 'assets.manifest.json']) {
+    const p = path.join(gameDir, top);
+    if (await exists(p)) targets.push(p);
+  }
+  for (const sub of ['src', 'public']) {
+    const d = path.join(gameDir, sub);
+    if (await exists(d)) targets.push(...(await walk(d, [])));
+  }
+  targets.sort();
+  for (const file of targets) {
+    const rel = path.relative(gameDir, file).split(path.sep).join('/');
+    hash.update(rel);
+    hash.update('\0');
+    hash.update(await readFile(file));
+    hash.update('\0');
+  }
+  return hash.digest('hex');
+}
+
+function readGitHeadShort(dir) {
+  try {
+    const res = spawnSync('git', ['-C', dir, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', shell: false });
+    if (res.status === 0 && res.stdout) return res.stdout.trim();
+  } catch {
+    // ignore
+  }
+  return null;
 }
 
 async function calcDirBytes(dir) {
@@ -272,10 +307,22 @@ export async function splitGamePack(args) {
     await writeFile(path.join(destDir, '.github', 'workflows', 'sync-cloudflare.yml'), WORKFLOW_YAML);
   }
 
-  // 3. 逐款拷入（或覆盖升级）游戏代码；分仓自有的 game.meta.json 与 promo/ 原样保留
+  // 3. 逐款拷入（或覆盖升级）游戏代码；分仓自有的 game.meta.json 与 promo/ 原样保留，同时记录 source.json 溯源与版本未递增预警
+  const motherFactoryCommit = readGitHeadShort(ROOT);
+  const motherAppsCommit = readGitHeadShort(appsDir);
+  const versionBumpWarnings = [];
+
   for (const slug of slugs) {
     const targetGameDir = path.join(destDir, 'apps', slug);
     const keepDir = path.join(destDir, `.keep-${slug}-${process.pid}`);
+    let previousSource = null;
+    if (await exists(path.join(targetGameDir, 'source.json'))) {
+      try {
+        previousSource = await readJson(path.join(targetGameDir, 'source.json'));
+      } catch {
+        previousSource = null;
+      }
+    }
     if (await exists(targetGameDir)) {
       await mkdir(keepDir, { recursive: true });
       for (const owned of ['game.meta.json', 'promo']) {
@@ -295,6 +342,31 @@ export async function splitGamePack(args) {
       }
       await rm(keepDir, { recursive: true, force: true });
     }
+
+    const pkg = await readJson(path.join(targetGameDir, 'package.json'));
+    const version = String(pkg.version || '1.0.0').trim();
+    const sourceTreeSha256 = await computeGameTreeHash(targetGameDir);
+    if (
+      previousSource
+      && previousSource.sourceTreeSha256
+      && previousSource.sourceTreeSha256 !== sourceTreeSha256
+      && previousSource.version === version
+    ) {
+      versionBumpWarnings.push(
+        `${slug}: 检测到源码或资源已变更，但 package.json version 仍为 "${version}"（发布到 Cloudflare 1年强缓存 R2 前必须递增版本号，否则 CDN 将命中旧缓存）`,
+      );
+    }
+    const sourceRecord = {
+      slug,
+      version,
+      syncedAt: new Date().toISOString(),
+      sourceTreeSha256,
+      motherFactoryCommit,
+      motherAppsCommit,
+      previousVersion: previousSource?.version ?? null,
+      previousSourceTreeSha256: previousSource?.sourceTreeSha256 ?? null,
+    };
+    await writeFile(path.join(targetGameDir, 'source.json'), `${JSON.stringify(sourceRecord, null, 2)}\n`);
   }
 
   const allPackGames = (await readdir(path.join(destDir, 'apps'), { withFileTypes: true }))
@@ -324,6 +396,7 @@ export async function splitGamePack(args) {
     mode: isIncremental ? 'incremental' : 'initial',
     packName,
     destDir,
+    versionBumpWarnings,
     complianceTodo,
     nextStep:
       Object.keys(complianceTodo).length > 0

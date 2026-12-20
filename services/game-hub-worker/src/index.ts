@@ -279,26 +279,45 @@ async function handleGameGateway(request: Request, url: URL, env: Env): Promise<
 
   const injectHotfix = env.ENABLE_HOTFIX_INJECT === 'true';
 
-  // 4. 显式不可变版本路径 (/g/:slug/v1.1.0/...) -> 1 年 immutable 强缓存，零 D1 查询！
+  // 4. 显式不可变版本路径 (/g/:slug/v1.1.0/...) -> 支持秒级紧急下架拦截；常态下 1 年 immutable 强缓存
   const versionMatch = subPath.match(/^v([0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?)\/(.*)$/);
   if (versionMatch) {
     const version = versionMatch[1];
     const innerFile = versionMatch[2] || 'index.html';
     const isHtml = innerFile.endsWith('.html');
+    if (isHtml) {
+      const statusRow = await env.CATALOG_DB
+        .prepare('SELECT status FROM games WHERE slug = ?1')
+        .bind(slug)
+        .first<{ status: string }>();
+      if (statusRow && statusRow.status !== 'published') {
+        return new Response('Game Temporarily Unavailable', {
+          status: 410,
+          headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+        });
+      }
+    }
     const cacheHeader = isHtml
-      ? 'public, max-age=300, s-maxage=3600'
+      ? 'public, max-age=60, s-maxage=300'
       : 'public, max-age=31536000, s-maxage=31536000, immutable';
     return serveR2Object(request, env, `games/${slug}/v${version}/${innerFile}`, cacheHeader, injectHotfix);
   }
 
-  // 5. 动态活跃版本路径 (/g/:slug/index.html 及相对静态资源) -> 支持 D1 改指针 1 秒全网无损回滚
-  const row = await env.CATALOG_DB
-    .prepare('SELECT active_version FROM games WHERE slug = ?1 AND status = ?2')
-    .bind(slug, 'published')
-    .first<{ active_version: string }>();
-  if (!row) {
+  // 5. 动态活跃版本路径 (/g/:slug/index.html 及相对静态资源) -> 支持 D1 改指针 1 秒全网无损回滚与紧急下架
+  const statusCheck = await env.CATALOG_DB
+    .prepare('SELECT active_version, status FROM games WHERE slug = ?1')
+    .bind(slug)
+    .first<{ active_version: string; status: string }>();
+  if (!statusCheck) {
     return new Response('Game Not Found', { status: 404 });
   }
+  if (statusCheck.status !== 'published') {
+    return new Response('Game Temporarily Unavailable', {
+      status: 410,
+      headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+    });
+  }
+  const row = statusCheck;
   const isEntryHtml = subPath.endsWith('.html');
   const cacheHeader = isEntryHtml
     ? 'public, max-age=60, s-maxage=120'
@@ -483,6 +502,60 @@ async function handleAdminRollback(request: Request, url: URL, env: Env): Promis
   return jsonResponse({ ok: true, slug, rolledBackTo: targetVersion, updatedAt: now });
 }
 
+async function handleAdminGameInfo(request: Request, url: URL, env: Env): Promise<Response> {
+  if (!verifyBearerOrQueryToken(request, url, env.ADMIN_API_TOKEN)) {
+    return jsonResponse({ error: 'Unauthorized admin request' }, 401);
+  }
+  const slug = (url.searchParams.get('slug') ?? '').trim();
+  if (!slug) {
+    return jsonResponse({ error: 'Required query param: slug' }, 400);
+  }
+  const game = await env.CATALOG_DB
+    .prepare('SELECT slug, active_version, status, updated_at FROM games WHERE slug = ?1')
+    .bind(slug)
+    .first<{ slug: string; active_version: string; status: string; updated_at: string }>();
+  const { results: releases } = await env.CATALOG_DB
+    .prepare('SELECT version, files_count, total_bytes, published_at FROM game_releases WHERE slug = ?1 ORDER BY published_at DESC')
+    .bind(slug)
+    .all<{ version: string; files_count: number; total_bytes: number; published_at: string }>();
+  return jsonResponse({
+    exists: Boolean(game),
+    game: game ?? null,
+    releases,
+  });
+}
+
+async function handleAdminSetStatus(request: Request, url: URL, env: Env): Promise<Response> {
+  if (!verifyBearerOrQueryToken(request, url, env.ADMIN_API_TOKEN)) {
+    return jsonResponse({ error: 'Unauthorized admin request' }, 401);
+  }
+  const body = (await request.json()) as { slug?: unknown; status?: unknown; reason?: unknown };
+  const slug = typeof body.slug === 'string' ? body.slug.trim() : '';
+  const status = body.status === 'published' || body.status === 'disabled' ? body.status : '';
+  if (!slug || !status) {
+    return jsonResponse({ error: "Required: slug and status ('published' | 'disabled')" }, 400);
+  }
+  const existing = await env.CATALOG_DB
+    .prepare('SELECT slug FROM games WHERE slug = ?1')
+    .bind(slug)
+    .first<{ slug: string }>();
+  if (!existing) {
+    return jsonResponse({ error: `Game not found: ${slug}` }, 404);
+  }
+  const now = new Date().toISOString();
+  await env.CATALOG_DB
+    .prepare('UPDATE games SET status = ?1, updated_at = ?2 WHERE slug = ?3')
+    .bind(status, now, slug)
+    .run();
+  return jsonResponse({
+    ok: true,
+    slug,
+    status,
+    reason: typeof body.reason === 'string' ? body.reason : null,
+    updatedAt: now,
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -492,11 +565,17 @@ export default {
     if (url.pathname === '/api/v1/feed' && request.method === 'GET') {
       return handleFeedApi(request, url, env);
     }
+    if (url.pathname === '/api/v1/admin/game-info' && request.method === 'GET') {
+      return handleAdminGameInfo(request, url, env);
+    }
     if (url.pathname === '/api/v1/admin/upsert-game' && request.method === 'POST') {
       return handleAdminUpsert(request, url, env);
     }
     if (url.pathname === '/api/v1/admin/rollback' && request.method === 'POST') {
       return handleAdminRollback(request, url, env);
+    }
+    if (url.pathname === '/api/v1/admin/set-status' && request.method === 'POST') {
+      return handleAdminSetStatus(request, url, env);
     }
     if (url.pathname === '/g' || url.pathname.startsWith('/g/')) {
       return handleGameGateway(request, url, env);
