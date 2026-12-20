@@ -69,20 +69,20 @@
 
 | 游戏 | 商标 | 广告调用 | 已识别按钮 | game.meta.json | promo/ | 完成 |
 |---|---|---|---|---|---|---|
-| blockrain-pro | 11 | 1 | 无 | 缺 | 齐全 | [ ] |
-| ceros-garden-snake | 无 | 3 | 3 | 缺 | 缺 | [ ] |
-| duck-hunter-dawn-h5 | 无 | 无 | 无 | 缺 | 缺 | [ ] |
-| fruit-parfait-2048 | 无 | 2 | 1 | 缺 | 齐全 | [ ] |
-| green-mahjong | 无 | 4 | 3 | 缺 | 缺 | [ ] |
-| hextris-bloom | 无 | 4 | 3 | 缺 | 齐全 | [ ] |
-| isle-of-chrono | 无 | 4 | 1 | 缺 | 齐全 | [ ] |
-| jelly-match | 无 | 1 | 无 | 缺 | 齐全 | [ ] |
-| jelly-sort | 无 | 3 | 无 | 缺 | 齐全 | [ ] |
-| monster-wants-candy | 无 | 1 | 无 | 缺 | 齐全 | [ ] |
-| neko-cafe-2048 | 无 | 2 | 2 | 缺 | 齐全 | [ ] |
-| pop-pop-win | 无 | 4 | 3 | 缺 | 缺 | [ ] |
-| sudoku-atelier | 无 | 5 | 3 | 缺 | 缺 | [ ] |
-| tower-of-time | 无 | 4 | 1 | 缺 | 齐全 | [ ] |
+| blockrain-pro | 0（11 处已排雷） | 1（已包 `ADS_ENABLED`） | 无 | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
+| ceros-garden-snake | 无 | 3（已包 `ADS_ENABLED`） | 3（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
+| duck-hunter-dawn-h5 | 无 | 无 | 无 | 缺（待 Stage 4 封版） | 缺 | [ ] 未封版暂缓 |
+| fruit-parfait-2048 | 无 | 2（已包 `ADS_ENABLED`） | 2（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
+| green-mahjong | 无 | 4 | 3 | 缺（待 Stage 4 封版） | 缺 | [ ] 未封版暂缓 |
+| hextris-bloom | 无 | 4（已包 `ADS_ENABLED`） | 3（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
+| isle-of-chrono | 无 | 4（已包 `ADS_ENABLED`） | 2（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
+| jelly-match | 无 | 1（已包 `ADS_ENABLED`） | 1（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
+| jelly-sort | 无 | 3（已包 `ADS_ENABLED`） | 1（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
+| monster-wants-candy | 无 | 1（已包 `ADS_ENABLED`） | 1（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
+| neko-cafe-2048 | 无 | 2（已包 `ADS_ENABLED`） | 2（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
+| pop-pop-win | 无 | 4 | 3 | 缺（待 Stage 4 封版） | 缺 | [ ] 未封版暂缓 |
+| sudoku-atelier | 无 | 5 | 3 | 缺（待 Stage 4 封版） | 缺 | [ ] 未封版暂缓 |
+| tower-of-time | 无 | 4（已包 `ADS_ENABLED`） | 1（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
 
 ## 逐款明细
 
