@@ -2,6 +2,7 @@ import { AudioManager, InputManager, PortalPlatformAdapter, StorageManager } fro
 import { gsap } from 'gsap';
 import manifest from '../assets.manifest.json';
 import { GameApp } from './core/GameApp';
+import { ADS_ENABLED } from './config/ads';
 import { preloadManifest } from './core/ManifestLoader';
 import type { AssetsManifest } from './core/ManifestLoader';
 import { installTestBridge } from './core/TestBridge';
@@ -19,6 +20,7 @@ const dictionary = {
   bgm: '背景音乐', sfx: '游戏音效', keyHints: '快捷键：Space 收集 · Esc/P 暂停 · R 重开 · M 静音 · F 全屏',
   mute: '静音', unmute: '开启声音', fullscreen: '全屏切换',
   reviveTitle: '再收集一些？', reviveHint: '观看一段短片，立即恢复本局再获一次机会。',
+  reviveNoAdHint: '当前为无广告纯净模式，可直接结束本局进入结算。',
   revive: '复活', finish: '结束本局', gameover: '闪耀的一局', retry: '再玩一次', busy: '准备中…',
 };
 
@@ -199,7 +201,12 @@ function render(): void {
       `${audioSwitchRows()}<div class="actions">${button('resume', t('resume'), 'play')}${button('restart', t('restart'), 'retry', 'secondary')}${button('home', t('home'), 'home', 'secondary')}</div>`,
     );
   }
-  if (activeScreen === 'revive') root.innerHTML = panel(t('reviveTitle'), `<p>${t('reviveHint')}</p><div class="actions">${button('revive', busy ? t('busy') : t('revive'), 'play')}${button('finish', t('finish'), undefined, 'secondary')}</div>`);
+  if (activeScreen === 'revive') {
+    root.innerHTML = panel(
+      t('reviveTitle'),
+      `<p>${ADS_ENABLED ? t('reviveHint') : t('reviveNoAdHint')}</p><div class="actions">${ADS_ENABLED ? button('revive-ad', busy ? t('busy') : t('revive'), 'play') : ''}${button('finish', t('finish'), undefined, ADS_ENABLED ? 'secondary' : 'cta')}</div>`,
+    );
+  }
   if (activeScreen === 'gameover') {
     root.innerHTML = panel(
       t('gameover'),
@@ -208,7 +215,10 @@ function render(): void {
   }
   app.setPaused(activeScreen !== 'hud');
   if (changed && activeScreen !== 'hud') {
-    root.querySelector<HTMLButtonElement>('button[data-action="start"], button[data-action="close-settings"], button[data-action="resume"], button[data-action="revive"]')?.focus({ preventScroll: true });
+    const focusSelector = ADS_ENABLED
+      ? 'button[data-action="start"], button[data-action="close-settings"], button[data-action="resume"], button[data-action="revive-ad"], button[data-action="finish"]'
+      : 'button[data-action="start"], button[data-action="close-settings"], button[data-action="resume"], button[data-action="finish"]';
+    root.querySelector<HTMLButtonElement>(focusSelector)?.focus({ preventScroll: true });
   }
 }
 
@@ -265,8 +275,9 @@ function tap(): void {
   }
   render();
 }
-/** 广告等待期间锁按钮，按结果复活；销毁后到达的异步结果不再更新界面。 */
+/** 广告等待期间锁按钮，按结果复活；受 ADS_ENABLED 编译期开关保护，关闭广告时生产构建自动剔除。 */
 async function revive(): Promise<void> {
+  if (!ADS_ENABLED) return;
   if (busy || session.snapshot().screen !== 'revive') return;
   busy = true;
   render();
@@ -309,6 +320,7 @@ const click = (event: MouseEvent): void => {
     case 'resume': resume(); break;
     case 'mute': toggleMute(); break;
     case 'fullscreen': void handleFullscreenToggle(); break;
+    case 'revive-ad':
     case 'revive': void revive(); break;
     case 'finish': {
       session.revive(false);

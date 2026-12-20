@@ -168,5 +168,5 @@ docs/                  架构、公共 API 与命令排错说明
 
 ## 商业合规
 - [docs/COMPLIANCE_DEV_STANDARD.md](docs/COMPLIANCE_DEV_STANDARD.md)：商标防雷、广告开关、防封号、隐私、防扒包、SEO 元数据开发规范（从 Stage 1 起执行）。
-- [docs/COMPLIANCE_FIX_LIST.md](docs/COMPLIANCE_FIX_LIST.md)：现有 14 款游戏的整改清单。
+- [docs/COMPLIANCE_FIX_LIST.md](docs/COMPLIANCE_FIX_LIST.md)：今后所有新游戏的前期四阶段合规规划审核门禁 & 现有 14 款存量游戏整改账本。
 - [docs/LAUNCH_CHECKLIST.md](docs/LAUNCH_CHECKLIST.md)：上线前检查清单。

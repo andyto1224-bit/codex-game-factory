@@ -21,6 +21,7 @@
 state（纯逻辑）/ scene（表现）/ UI（DOM）边界：
 事件、输入队列、时钟和 RNG seed：
 PlatformAdapter（广告/埋点/i18n）/ Storage 版本：
+编译期广告开关与防扒包配置（确认继承 `src/config/ads.ts` 的 `ADS_ENABLED`，列出所有受控广告触发点；确认 `VITE_ALLOWED_HOSTS` 外部注入机制与零硬编码域名）：
 资产 manifest / 锚点 / 100% 视口全出血背景与 1280×720 安全区等比缩放：
 TestBridge 只读快照与控制接口：
 性能预算（JS 原始字节、总资源字节、对象池、目标帧率）：

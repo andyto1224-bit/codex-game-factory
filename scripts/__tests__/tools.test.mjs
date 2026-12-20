@@ -325,9 +325,27 @@ test('fit-asset removes corner background while preserving inner highlights, ali
 test('audit-release blocks registered trademarks, hardcoded ad scripts, duplicate SEO variants and low-value thin content', async () => {
   const { name, directory } = await fixture();
   await initProject({ name });
-  // 刚初始化的项目已有合规 game.meta.json（跳过缩略图检查时直接通过）
+  // 刚初始化的项目内置 src/config/ads.ts 与受 ADS_ENABLED 保护的复活入口：无论 adsEnabled=true 还是 false 源码审计均零违规
   const cleanCheck = await auditSingleRelease(directory, { requireThumbnails: false });
   assert.equal(cleanCheck.passed, true);
+
+  const meta = JSON.parse(await readFile(path.join(directory, 'game.meta.json'), 'utf8'));
+  meta.adsEnabled = false;
+  await writeFile(path.join(directory, 'game.meta.json'), JSON.stringify(meta, null, 2));
+  const noAdGuardedCheck = await auditSingleRelease(directory, { requireThumbnails: false });
+  assert.equal(noAdGuardedCheck.passed, true);
+
+  // 若开发新功能时漏包 ADS_ENABLED（哪怕 adsEnabled=true），源码 AST 守卫必须当场拦截
+  meta.adsEnabled = true;
+  await writeFile(path.join(directory, 'game.meta.json'), JSON.stringify(meta, null, 2));
+  await writeFile(
+    path.join(directory, 'src', 'unguarded-ad.ts'),
+    'export async function leak(p: { showRewardedAd(s: string): Promise<unknown> }) { return p.showRewardedAd("shop"); }',
+  );
+  const unguardedCheck = await auditSingleRelease(directory, { requireThumbnails: false });
+  assert.equal(unguardedCheck.passed, false);
+  assert.equal(unguardedCheck.violations.some((v) => v.includes('ADS_ENABLED')), true);
+  await rm(path.join(directory, 'src', 'unguarded-ad.ts'));
 
   // 注入注册商标词 + 硬编码 AdSense ca-pub 账号，必须被同时精准捕获
   await writeFile(

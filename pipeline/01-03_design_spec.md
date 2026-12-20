@@ -11,11 +11,12 @@
 ```md
 # GDD
 版本 / 日期 / 目标用户 / 平台：
+商业合规与商标前置排查（必做！核对 docs/COMPLIANCE_DEV_STANDARD.md §1 商标黑名单，记录 Google/Poki/CrazyGames/商标库检索词与结论，确认零禁用词、零 COPPA 儿童定向诱导词）：
 一句话玩法 / 输入 / 胜利 / 失败：
 核心循环（3–5 分钟）：
 前 5 秒无字引导（触发、手势、反馈、退出条件）：
 难度函数 / 正负反馈 / 防死局：
-激励视频复活位 / 插屏时机和冷却：
+广告位规划与无广告降级路径（所有激励/插屏入口清单，以及 ADS_ENABLED=false 纯无广告模式下的金币/免费替代通关闭环，严禁因关广告卡关）：
 数值验收（目标胜率、局长、种子集合）：
 待确认项 / HUMAN GATE 1 确认记录：
 ```
@@ -27,6 +28,7 @@
 Loading（0%→100% 真实预加载进度与失败重试）/ Start（含最高纪录、主标题视觉与设置入口的开始首页）/ Settings（BGM 与 SFX 独立开关持久化、全屏切换、快捷键提示弹窗）/ HUD / Pause（BGM 与 SFX 开关 + 继续游戏 / 重新开始 / 返回首页三出口弹窗）/ Revive / GameOver（结算 + 再来一局 / 返回首页）界面布局与 2560×1440 ÷ 2 精确像素坐标表：
 HUD 信息（最多三组）/ 无字 FTUE：
 PC 门户 UI 尺寸预算表（必须逐项填写并与 skills/polish/game-ui-ux.md 预算对齐：四角工具按钮直径 44–52px、资源胶囊高 40–48px、主 CTA 高 60–72px、次级按钮高 52–64px、正文 16–20px、按钮文字 18–24px、Logo 高 ≤ 140px，母图像素 ×2；超标须写理由；hudMaxScale 取值，默认 1.15）：
+美术与字体商用授权账本（必做！记录主视觉/切片来源［自绘 / AI 人工定稿 / CC0 / Kenney 等］、网页嵌入字体名称与许可证［OFL/Apache 等］，以及 T1 512×512 / T2 512×384 门户双封面无禁用商标核验结论）：
 UI 分层出图清单（Phase A 母图定稿后逐页扫描全部视觉零件做三分类清点［CSS 四层立体容器 / icons.ts 纯单色线性 SVG / assets.manifest.json 彩色透明 WebP］，严禁提前拍板漏列彩色图标/花环角花/地图底图，高质感棋子/能量槽底座/完整主视觉严禁降级为代码线框；每项列出 id、相对 .webp 路径、逻辑 width/height、textureScale 或 sourceWidth/sourceHeight 物理像素、bleed、allowEdgeBleed、scaleMode、anchor、用途）：
 音效 / 动效 / reduced-motion：
 

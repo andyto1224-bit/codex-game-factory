@@ -78,8 +78,64 @@ function checkTrademarks(text, location, violations) {
   }
 }
 
+function exprMentionsAdsEnabled(node) {
+  if (!node) return false;
+  if (ts.isIdentifier(node) && node.text === 'ADS_ENABLED') return true;
+  let found = false;
+  ts.forEachChild(node, (child) => {
+    if (!found && exprMentionsAdsEnabled(child)) found = true;
+  });
+  return found;
+}
+
+/**
+ * 检查节点是否处于 ADS_ENABLED 编译期开关保护之下：
+ * 1) 父级三元表达式 `ADS_ENABLED ? ... : ...` 或短路逻辑 `ADS_ENABLED && ...`
+ * 2) 父级 `if (ADS_ENABLED) { ... }`
+ * 3) 所在函数块在目标节点之前存在 `if (!ADS_ENABLED) return ...;` 提前返回守卫
+ */
+function isNodeGuardedByAdsEnabled(targetNode) {
+  let current = targetNode;
+  while (current && current.parent) {
+    const parent = current.parent;
+    if (ts.isConditionalExpression(parent) && parent.condition !== current && exprMentionsAdsEnabled(parent.condition)) {
+      return true;
+    }
+    if (
+      ts.isBinaryExpression(parent)
+      && (parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+        || parent.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+      && parent.left !== current
+      && exprMentionsAdsEnabled(parent.left)
+    ) {
+      return true;
+    }
+    if (ts.isIfStatement(parent) && parent.expression !== current && exprMentionsAdsEnabled(parent.expression)) {
+      return true;
+    }
+    if (ts.isBlock(parent)) {
+      for (const stmt of parent.statements) {
+        if (stmt.pos >= current.pos) break;
+        if (ts.isIfStatement(stmt) && exprMentionsAdsEnabled(stmt.expression)) {
+          const thenBranch = stmt.thenStatement;
+          const exitsEarly = ts.isReturnStatement(thenBranch)
+            || ts.isBreakStatement(thenBranch)
+            || ts.isContinueStatement(thenBranch)
+            || (ts.isBlock(thenBranch)
+              && thenBranch.statements.some(
+                (s) => ts.isReturnStatement(s) || ts.isBreakStatement(s) || ts.isContinueStatement(s),
+              ));
+          if (exitsEarly) return true;
+        }
+      }
+    }
+    current = parent;
+  }
+  return false;
+}
+
 /** 仅扫描 TS/JS AST 中的字符串字面量、模板文本与广告方法调用（自动忽略代码注释）。 */
-function scanSourceStringsForCompliance(filePath, relName, content, adsEnabled, violations) {
+function scanSourceStringsForCompliance(filePath, relName, content, adsEnabled, enforceSourceAdGuard, violations) {
   if (FORBIDDEN_EMBEDDED_AD_PATTERN.test(content)) {
     violations.push(`${relName} 严禁在游戏代码内硬编码外部广告 SDK 或 ca-pub 账号`);
   }
@@ -91,31 +147,41 @@ function scanSourceStringsForCompliance(filePath, relName, content, adsEnabled, 
         ? ts.ScriptKind.JS
         : ts.ScriptKind.TS;
   const tree = ts.createSourceFile(filePath, content, ts.ScriptTarget.Latest, true, kind);
-  const checkStringChunk = (text, line) => {
+  const checkStringChunk = (text, line, astNode) => {
     checkTrademarks(text, `${relName}:${line}`, violations);
     if (MOCK_AD_PLACEHOLDER_PATTERN.test(text)) {
       violations.push(`${relName}:${line} 残留模拟广告白盒占位文案: "${text.trim().slice(0, 60)}"`);
     }
-    if (adsEnabled === false && DISABLED_AD_UI_ACTION_PATTERN.test(text)) {
-      violations.push(`${relName}:${line} adsEnabled=false 无广告模式下仍渲染了看广告领奖按钮属性`);
+    if (DISABLED_AD_UI_ACTION_PATTERN.test(text)) {
+      const guarded = isNodeGuardedByAdsEnabled(astNode);
+      if (adsEnabled === false && !guarded) {
+        violations.push(`${relName}:${line} adsEnabled=false 无广告模式下仍渲染了未受 ADS_ENABLED 保护的看广告领奖按钮属性`);
+      } else if (enforceSourceAdGuard && !guarded) {
+        violations.push(`${relName}:${line} 看广告领奖按钮属性必须受 ADS_ENABLED 编译期开关保护`);
+      }
     }
   };
   const visit = (node) => {
-    if (adsEnabled === false && ts.isPropertyAccessExpression(node)) {
-      const propName = node.name.text;
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+      const propName = node.expression.name.text;
       if (propName === 'showRewardedAd' || propName === 'showInterstitial') {
         const line = tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1;
-        violations.push(`${relName}:${line} adsEnabled=false 无广告模式下未关闭 ${propName}() 调用`);
+        const guarded = isNodeGuardedByAdsEnabled(node);
+        if (adsEnabled === false && !guarded) {
+          violations.push(`${relName}:${line} adsEnabled=false 无广告模式下未关闭或未用 ADS_ENABLED 保护 ${propName}() 调用`);
+        } else if (enforceSourceAdGuard && !guarded) {
+          violations.push(`${relName}:${line} ${propName}() 调用必须受 ADS_ENABLED 编译期开关保护 (见 docs/COMPLIANCE_DEV_STANDARD.md §2)`);
+        }
       }
     }
     if (ts.isStringLiteralLike(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
       const line = tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1;
-      checkStringChunk(node.text, line);
+      checkStringChunk(node.text, line, node);
     } else if (ts.isTemplateExpression(node)) {
       const line = tree.getLineAndCharacterOfPosition(node.getStart(tree)).line + 1;
-      checkStringChunk(node.head.text, line);
+      checkStringChunk(node.head.text, line, node);
       for (const span of node.templateSpans) {
-        checkStringChunk(span.literal.text, line);
+        checkStringChunk(span.literal.text, line, span);
       }
     }
     ts.forEachChild(node, visit);
@@ -278,16 +344,18 @@ export async function auditSingleRelease(project, options = {}) {
   // 3. 扫描 src/ 源码中的用户可见字符串与广告脚本
   const srcDir = path.join(project, 'src');
   if (await exists(srcDir)) {
+    const enforceSourceAdGuard = options.enforceSourceAdGuard === true
+      || await exists(path.join(srcDir, 'config', 'ads.ts'));
     const srcFiles = (await walk(srcDir)).filter((f) => /\.[cm]?[jt]sx?$/i.test(f));
     for (const file of srcFiles) {
       const relName = path.relative(project, file).split(path.sep).join('/');
       if (relName.includes('__tests__/') || /\.test\.[jt]sx?$/i.test(relName)) continue;
       const content = await readFile(file, 'utf8');
-      scanSourceStringsForCompliance(file, relName, content, adsEnabled, violations);
+      scanSourceStringsForCompliance(file, relName, content, adsEnabled, enforceSourceAdGuard, violations);
     }
   }
 
-  // 4. 扫描 dist/ 已构建产物（若存在）确保无广告硬编码与调试桥残留
+  // 4. 扫描 dist/ 已构建产物（若存在）确保无广告硬编码、无调试桥残留，且 adsEnabled=false 时已 Tree-shake 剔除看广告 UI 与调用
   const distDir = path.join(project, 'dist');
   if (await exists(distDir)) {
     const distFiles = (await walk(distDir, [])).filter((f) => /\.(?:html|[cm]?js)$/i.test(f));
@@ -299,6 +367,14 @@ export async function auditSingleRelease(project, options = {}) {
       }
       if (/\.[cm]?js$/i.test(file) && content.includes('__GAME_TEST__')) {
         violations.push(`${relName} 构建产物未剥离 __GAME_TEST__ 调试桥`);
+      }
+      if (adsEnabled === false) {
+        if (DISABLED_AD_UI_ACTION_PATTERN.test(content)) {
+          violations.push(`${relName} adsEnabled=false 构建产物中仍残留看广告领奖按钮属性（未通过 VITE_ADS_ENABLED=false 剔除）`);
+        }
+        if (/\.[cm]?js$/i.test(file) && /(?<!\bsuper)\.(?:showRewardedAd|showInterstitial)\s*\(/.test(content)) {
+          violations.push(`${relName} adsEnabled=false 构建产物中仍残留 .showRewardedAd() / .showInterstitial() 业务调用点`);
+        }
       }
     }
   }

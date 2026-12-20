@@ -1,21 +1,71 @@
-# 14 款游戏合规整改清单（母仓）
+# 全生命周期商业合规规划审核清单 & 存量 14 款游戏整改账本
 
-> 依据 [COMPLIANCE_DEV_STANDARD.md](./COMPLIANCE_DEV_STANDARD.md)。在母仓 `apps/<slug>` 里改，改完一款勾一款。
-> 下方位置由脚本扫描母仓原件生成（2026-12-19）。行号会随修改变化，以函数名和 placement 名为准。
-> 扫描只能识别常见写法的按钮。**以广告调用所在的函数为线索，把触发它的按钮一起找出来**（如 blockrain-pro、jelly-match、jelly-sort、monster-wants-candy 扫不到按钮，但有广告调用，入口一定存在）。
+> **双重定位（重要）**：
+> 1. **第一部分（Part A · 永久生效）**：适用于**今后所有新立项制作的每一款游戏**，从 Stage 1 立项命名起前置规划、逐关审核，把商标侵权、广告开关硬编码、隐私违规与低质 SEO 彻底消灭在写第一行代码之前。
+> 2. **第二部分（Part B · 存量清零）**：针对母仓现有 **14 款存量游戏**的逐文件合规与 `ADS_ENABLED` 开关化整改账本。
+>
+> 技术细则参见 [COMPLIANCE_DEV_STANDARD.md](./COMPLIANCE_DEV_STANDARD.md)；上线前多站点部署核验参见 [LAUNCH_CHECKLIST.md](./LAUNCH_CHECKLIST.md)。
 
-## 每款的整改步骤
+---
 
-1. **商标**：清除禁用词（目前只有 blockrain-pro 有 11 处），改成通用词，如 Quad Clear / 4 行同时消除。
-2. **广告开关**：新建 `src/config/ads.ts`；把下面列出的每一处广告调用和对应按钮包进 `ADS_ENABLED`；确认关闭广告后游戏仍可玩（有金币复活等替代路径）。
-3. **元数据**：从 `D:/games-pack-01/apps/<slug>/game.meta.json` 拷回作为起点（内容已写好）。母仓里把 `adsEnabled` 改为 `true`（母仓原件默认带广告，分仓再按网站决定开或关）。
-4. **缩略图**：缺 `promo/` 的 5 款，从 `D:/games-pack-01/apps/<slug>/promo/` 拷回。
-5. **自检**：`node scripts/audit-release.mjs --app <slug>` 零违规；`pnpm --filter @factory/<slug> run typecheck` 通过。
-6. **双模式试玩**：分别用 `VITE_ADS_ENABLED=true` 和 `false` 构建各试一次，确认关闭时看不到任何广告按钮、游戏可正常通关。
+## 第一部分（Part A）：今后所有新游戏的前期合规规划与四阶段审核门禁（永久强制）
 
-> 第 2、5、6 步依赖工具链配套（构建注入 `VITE_ADS_ENABLED`、审计改为检查构建产物），见规范文档附表。工具链未改好之前，第 5 步的 audit 会把受开关保护的广告代码也报出来，属正常现象。
+今后每制作一款新游戏，严禁等到开发完准备上架时才事后补救，**必须在 4 个阶段按以下清单前置规划并签字过审**：
 
-## 总览
+### 1. Stage 1 立项与美术契约期（写进 `01_GDD.md` & `02_ART_UI_SPEC.md`，过 `[HUMAN GATE 1]` 前必审）
+- [ ] **商标与重名排查（写进 `01_GDD.md`）**：
+  - 核对 [COMPLIANCE_DEV_STANDARD.md](./COMPLIANCE_DEV_STANDARD.md) §1 禁用词黑名单，确认游戏名、`slug`、Logo、成就名及多语言词条零注册商标（严禁 `Tetris` / `俄罗斯方块` / `Pac-Man` / `Wordle` / `Candy Crush` 等，一律改用通用玩法词）。
+  - 在 Google、Poki、CrazyGames 与商标库（USPTO / WIPO）检索拟定英文名，确认无同名主流商业游戏。
+  - 确认标题与简介不含 `for toddlers` / `baby games` / `preschool kids` 等 COPPA 儿童定向高危词。
+- [ ] **双模式商业化循环规划（写进 `01_GDD.md`）**：
+  - 明确列出本游戏全部广告触发点（如：失败复活、结算双倍奖励、商店免费领金币、自然断点插屏）。
+  - **强制规划无广告替代通关闭环**：当门户配置 `adsEnabled: false` 关闭全部广告时，玩家必须能通过局内金币复活、免费重试或合理数值正常通关与解锁皮肤，严禁因关闭广告导致死局或功能残缺。
+- [ ] **美术、音频与字体商用授权登记（写进 `02_ART_UI_SPEC.md`）**：
+  - 登记主视觉、精灵切片、音效/BGM 来源（自绘 / AI 生成人工精修 / CC0 / Kenney 等可商用授权），严禁扒取商业游戏原图或仿冒受保护角色配色（如经典 7 色俄罗斯方块官方配色+命名）。
+  - 登记网页嵌入字体（`.woff2` / `.ttf`）许可证（须为 OFL / Apache-2.0 / MIT 等允许 Web 嵌入商用的字体）。
+  - 规划 `512×384`（4:3）与 `512×512`（1:1）两张 `.webp` 门户封面缩略图，确保封面画面文字不含任何禁用商标词。
+
+### 2. Stage 2 技术架构与建项期（写进 `03_TECH_ARCH.md`）
+- [ ] **使用合规脚手架建项**：执行 `node scripts/init-project.mjs --name <slug> --template pixi-ts ...`，自动继承 `src/config/ads.ts`（导出编译期开关 `ADS_ENABLED`）、`game.meta.json` 模板以及局部 `AGENTS.md` 合规引用。
+- [ ] **防扒包与存储边界确认**：全部资源走相对路径（`base: './'`）；域名白名单仅通过构建环境变量 `VITE_ALLOWED_HOSTS` 注入；本地存档统一走 `@factory/game-core` 的 `StorageManager`，零个人隐私采集。
+
+### 3. Stage 3 编码与白盒/打磨期（过 `[HUMAN GATE 2]` 及视觉验收期必审）
+- [ ] **100% 广告开关包裹（AST 强制约束）**：
+  - 所有看广告按钮（如 `data-action="revive-ad"` / `double-victory-coins` / `free-coins-ad` 及带视频角标的 UI）必须包裹在 `ADS_ENABLED ? ... : ''` 中。
+  - 所有 `platform.showRewardedAd(...)` 与 `platform.showInterstitial(...)` 调用必须受 `if (!ADS_ENABLED) return;` 或 `if (ADS_ENABLED)` 保护。
+  - 严禁在游戏包内硬编码 `adsbygoogle`、`googlesyndication`、`imasdk` 或 `ca-pub-xxxx`；严禁残留“模拟激励视频”等占位文案。
+- [ ] **广告体验符合 Google H5 规范**：
+  - 接入 `onAdStart` / `onAdEnd` 播广告期间自动暂停并临时静音，结束后恢复原音量与焦点。
+  - 广告按钮与“继续/重开”常规按钮保持安全间距防误触；插屏仅在关卡结算后自然断点触发（首局首次操作前严禁弹插屏，冷却 ≥ 90 秒）；广告超时或被 AdBlock 拦截时优雅回退不卡死。
+
+### 4. Stage 4 封版与入仓发布期（正式封版硬门禁）
+- [ ] **补齐高质量 `game.meta.json` 与双尺寸 `.webp` 缩略图**：
+  - 填写真实差异化的 3 套 `seoVariants`（两两相似度 < 72%）、不少于 220 词的原创 `portalArticle`（玩法概述、操作说明、≥3 条技巧、≥3 组 FAQ）及多语言 `locales`。
+  - 母仓原件 `game.meta.json` 默认保持 `"adsEnabled": true`。
+- [ ] **双模式构建与自动化合规强检（零违规方可写“正式封版”）**：
+  - 执行 `node scripts/deploy-static.mjs --app <slug> --platform rosgames`（自动注入 `VITE_ADS_ENABLED` 并跑通 `audit-perf` + `audit-release`）。
+  - 分别验证 `adsEnabled: true` 与 `adsEnabled: false` 打包产物：确认无广告模式下 `dist/` 中零广告按钮、零广告调用残留且全流程可玩。
+- [ ] **拆入 `games-pack-*` 分发仓时的人工广告决策门禁**：
+  - 执行 `node scripts/split-game-pack.mjs --pack games-pack-01 --app <slug>` 复制进分片仓（母仓原件保留不动）。
+  - **必问负责人该分片仓/目标站点是否开启游戏内广告**：直接在**分片仓**的 `apps/<slug>/game.meta.json` 中设置 `"adsEnabled": true` 或 `false`，无需删改任何业务源码，复跑 `node scripts/audit-release.mjs --app <slug>` 零违规后推送 GitHub。
+
+---
+
+## 第二部分（Part B）：母仓存量 14 款游戏一次性合规与开关化整改清单
+
+> 以下位置由脚本扫描母仓原件生成（2026-12-19）。行号会随修改变化，以函数名和 placement 名为准。
+> 扫描只能识别常见写法的按钮。**请以广告调用所在的函数为线索，把触发它的按钮一起找出来包进 `ADS_ENABLED`**（如 `blockrain-pro`、`jelly-match`、`jelly-sort`、`monster-wants-candy` 扫不到标准属性名按钮，但有广告调用，UI 入口一定存在）。
+
+### 存量游戏每款的 6 步整改动作
+
+1. **商标**：清除禁用词（目前只有 `blockrain-pro` 有 11 处），改成通用词，如 `Quad Clear` / `4 行同时消除`。
+2. **广告开关**：新建 `src/config/ads.ts`（可直接复制 `templates/pixi-ts/src/config/ads.ts`）；把下面列出的每一处广告调用和对应按钮包进 `ADS_ENABLED`；确认关闭广告后游戏仍可玩（有金币复活等替代路径）。
+3. **元数据**：从 `D:/games-pack-01/apps/<slug>/game.meta.json` 拷回母仓作为起点（内容已写好），母仓里把 `adsEnabled` 设为 `true`（母仓原件默认带完整广告能力，分仓再按网站决定开或关）。
+4. **缩略图**：缺 `promo/` 的 5 款，从 `D:/games-pack-01/apps/<slug>/promo/` 拷回母仓。
+5. **自检**：`node scripts/audit-release.mjs --app <slug>` 零违规（一旦创建 `src/config/ads.ts`，审计脚本会自动用 AST 检查是否还有漏包 `ADS_ENABLED` 的广告调用或按钮）；`pnpm --filter @factory/<slug> run typecheck` 通过。
+6. **双模式构建验收**：执行 `node scripts/deploy-static.mjs --app <slug> --platform rosgames`，并临时将 `adsEnabled` 切为 `false` 再跑一次构建审计，确认 `dist/` 产物彻底剔除广告按钮且游戏可正常通关，验证完毕恢复母仓 `adsEnabled: true`。
+
+### 存量 14 款总览
 
 | 游戏 | 商标 | 广告调用 | 已识别按钮 | game.meta.json | promo/ | 完成 |
 |---|---|---|---|---|---|---|

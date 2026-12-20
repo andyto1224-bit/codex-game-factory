@@ -127,10 +127,10 @@ node scripts/audit-release.mjs --app <slug>
 
 ---
 
-## 附：工具链配套（规范落地前需完成）
+## 附：工具链配套（已全面就绪）
 
 | 项目 | 说明 | 状态 |
 |---|---|---|
-| 构建注入 | `deploy-static.mjs` / `publish-hub.mjs` 读取 `game.meta.json` 的 `adsEnabled`，打包时设置 `VITE_ADS_ENABLED` | 待实施 |
-| 审计调整 | `adsEnabled: false` 时，`audit-release` 改为检查**构建产物**里没有广告调用和看广告按钮（源码里受开关保护的代码允许存在）；同时检查源码中的广告调用都受 `ADS_ENABLED` 保护 | 待实施 |
-| 模板 | `templates/pixi-ts` 加入 `src/config/ads.ts` 与示例用法 | 待实施 |
+| 构建注入 | `deploy-static.mjs` / `publish-hub.mjs` 自动读取 `game.meta.json` 的 `adsEnabled`，打包时注入 `VITE_ADS_ENABLED` | ✅ 已落地 |
+| 审计门禁 | `audit-release.mjs` 支持 AST 级识别 `ADS_ENABLED` 守卫（含 `src/config/ads.ts` 的新项目强制要求全部广告按钮与调用受开关保护），并在 `adsEnabled: false` 时对 `dist/` 构建产物校验广告代码与按钮已 100% 剔除 | ✅ 已落地 |
+| 脚手架模板 | `templates/pixi-ts` 已内置 `src/config/ads.ts` 与 `ADS_ENABLED` 复活界面双模式示例；`init-project.mjs` 自动将本规范写入新项目 `AGENTS.md` 必读列表 | ✅ 已落地 |

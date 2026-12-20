@@ -41,7 +41,7 @@ export async function initProject({ name, template = 'pixi-ts', skills = '' }) {
       await writeFile(metaPath, `${JSON.stringify(gameMeta, null, 2)}\n`);
     }
     await mkdir(path.join(staging, '_artifacts'), { recursive: true });
-    const references = ['../../AGENTS.md', '../../skills/foundation/web-game-arch.md', '../../skills/foundation/monetization-platform.md', '../../skills/foundation/qa-and-perf.md', '../../skills/polish/game-design-theory.md', '../../skills/polish/game-ui-ux.md', '../../skills/polish/master-mockup-fidelity.md', '../../skills/polish/game-feel.md', ...selected.map((skill) => `../../skills/genres/${skill}.md`)];
+    const references = ['../../AGENTS.md', '../../docs/COMPLIANCE_DEV_STANDARD.md', '../../skills/foundation/web-game-arch.md', '../../skills/foundation/monetization-platform.md', '../../skills/foundation/qa-and-perf.md', '../../skills/polish/game-design-theory.md', '../../skills/polish/game-ui-ux.md', '../../skills/polish/master-mockup-fidelity.md', '../../skills/polish/game-feel.md', ...selected.map((skill) => `../../skills/genres/${skill}.md`)];
     await writeFile(path.join(staging, 'AGENTS.md'), `# ${name} · 局部执行协议\n\n先读取并遵守以下规范（均相对此目录）：\n${references.map((file) => `- [${file}](${file})`).join('\n')}\n\n优先级：本项目 _artifacts/*.md > 根 skills/genres/*.md > 根 skills/foundation/*.md > 根 AGENTS.md。\n每次会话只执行一个阶段，按根协议停在人审门禁；不复制 @factory/game-core。所有命令从仓库根运行，--app ${name}。\n`);
     if (!alreadyExists) await rename(staging, target);
     else {
