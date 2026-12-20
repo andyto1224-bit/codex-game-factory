@@ -42,7 +42,7 @@ const MOCK_AD_PLACEHOLDER_PATTERN = /模拟激励视频|模拟广告|mock\s+rewa
 const DISABLED_AD_UI_ACTION_PATTERN = /data-action\s*=\s*["'](?:revive-ad|watch-shop-ad|watch-ad|double-ad|ad-revive|reward-ad|rescue-ad|free-coins-ad|double-victory-coins|shop-free-coins|shop-free-gems|double-gems|revive-watch|ad-shells|free-shop-coins|workshop-free-coins|double-settlement)["']|🎬/i;
 
 /** Canvas / UI 精灵广告角标贴图路径（如 icon_video_clapper.webp、btn_shop_video_ad.webp），必须与 DOM 按钮一样受 ADS_ENABLED 开关保护。 */
-const CANVAS_AD_SPRITE_PATTERN = /(?:^|\/)(?:icon_video(?:_clapper|_ad)?|btn_(?:shop_)?video_ad|video_clapper|film_ad_icon)\.(?:webp|png|svg)$/i;
+const CANVAS_AD_SPRITE_PATTERN = /(?:^|\/)(?:icon_video(?:_clapper|_ad)?|icon_clapper_ad|icon_rescue_clapperboard|btn_(?:shop_)?video_ad|video_clapper|film_ad_icon)\.(?:webp|png|svg)$/i;
 
 /** 已知开源可商用且允许 Web 嵌入的标准字体白名单（OFL-1.1 / CC0）。 */
 const KNOWN_OPEN_COMMERCIAL_FONTS = /^(?:fredoka|nunito|quicksand|baloo|rubik|outfit|inter|poppins|noto-sans|kenney)/i;

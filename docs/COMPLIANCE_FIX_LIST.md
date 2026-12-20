@@ -69,20 +69,20 @@
 
 | 游戏 | 商标 | 广告调用 | 已识别按钮 | game.meta.json | promo/ | 完成 |
 |---|---|---|---|---|---|---|
-| blockrain-pro | 0（11 处已排雷） | 1（已包 `ADS_ENABLED`） | 无 | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
-| ceros-garden-snake | 无 | 3（已包 `ADS_ENABLED`） | 3（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
-| duck-hunter-dawn-h5 | 无 | 无 | 无 | 缺（待 Stage 4 封版） | 缺 | [ ] 未封版暂缓 |
-| fruit-parfait-2048 | 无 | 2（已包 `ADS_ENABLED`） | 2（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
-| green-mahjong | 无 | 4 | 3 | 缺（待 Stage 4 封版） | 缺 | [ ] 未封版暂缓 |
-| hextris-bloom | 无 | 4（已包 `ADS_ENABLED`） | 3（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
-| isle-of-chrono | 无 | 4（已包 `ADS_ENABLED`） | 2（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
-| jelly-match | 无 | 1（已包 `ADS_ENABLED`） | 1（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
-| jelly-sort | 无 | 3（已包 `ADS_ENABLED`） | 1（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
-| monster-wants-candy | 无 | 1（已包 `ADS_ENABLED`） | 1（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
-| neko-cafe-2048 | 无 | 2（已包 `ADS_ENABLED`） | 2（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
-| pop-pop-win | 无 | 4 | 3 | 缺（待 Stage 4 封版） | 缺 | [ ] 未封版暂缓 |
-| sudoku-atelier | 无 | 5 | 3 | 缺（待 Stage 4 封版） | 缺 | [ ] 未封版暂缓 |
-| tower-of-time | 无 | 4（已包 `ADS_ENABLED`） | 1（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已完成双模式构建验收 |
+| blockrain-pro | 0（11 处已排雷） | 1（已包 `ADS_ENABLED`） | 无 | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
+| ceros-garden-snake | 无 | 3（已包 `ADS_ENABLED`） | 3（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
+| duck-hunter-dawn-h5 | 无 | 无（已配 `ADS_ENABLED`） | 无 | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
+| fruit-parfait-2048 | 无 | 2（已包 `ADS_ENABLED`） | 2（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
+| green-mahjong | 无 | 4（已包 `ADS_ENABLED`） | 3（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [ ] 合规/E2E/双模式构建全绿，待 `[HUMAN GATE 2]` 确认后封版入分仓 |
+| hextris-bloom | 无 | 4（已包 `ADS_ENABLED`） | 3（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
+| isle-of-chrono | 无 | 4（已包 `ADS_ENABLED`） | 2（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
+| jelly-match | 无 | 1（已包 `ADS_ENABLED`） | 1（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
+| jelly-sort | 无 | 3（已包 `ADS_ENABLED`） | 1（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
+| monster-wants-candy | 无 | 1（已包 `ADS_ENABLED`） | 1（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
+| neko-cafe-2048 | 无 | 2（已包 `ADS_ENABLED`） | 2（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
+| pop-pop-win | 无 | 4（已包 `ADS_ENABLED`） | 3（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
+| sudoku-atelier | 无 | 5（已包 `ADS_ENABLED`） | 3（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [ ] 合规/E2E/双模式构建全绿，待 `[HUMAN GATE 2]` 确认后封版入分仓 |
+| tower-of-time | 无 | 4（已包 `ADS_ENABLED`） | 1（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
 
 ## 逐款明细
 
