@@ -343,9 +343,11 @@ async function handleFeedApi(request: Request, url: URL, env: Env): Promise<Resp
   const category = url.searchParams.get('category');
   const updatedAfter = url.searchParams.get('updated_after');
   const locale = url.searchParams.get('locale');
-  const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit') ?? '50') || 50));
+  const limit = Math.max(1, Math.min(500, Number(url.searchParams.get('limit') ?? '50') || 50));
   const page = Math.max(1, Number(url.searchParams.get('page') ?? '1') || 1);
   const offset = (page - 1) * limit;
+  const rawOrder = (url.searchParams.get('order') ?? '').toLowerCase();
+  const orderDir = rawOrder === 'asc' || (rawOrder !== 'desc' && Boolean(updatedAfter)) ? 'ASC' : 'DESC';
 
   const clauses = ['status = ?1'];
   const params: unknown[] = ['published'];
@@ -359,7 +361,7 @@ async function handleFeedApi(request: Request, url: URL, env: Env): Promise<Resp
   }
   params.push(limit, offset);
 
-  const sql = `SELECT * FROM games WHERE ${clauses.join(' AND ')} ORDER BY updated_at ASC LIMIT ?${params.length - 1} OFFSET ?${params.length}`;
+  const sql = `SELECT * FROM games WHERE ${clauses.join(' AND ')} ORDER BY updated_at ${orderDir} LIMIT ?${params.length - 1} OFFSET ?${params.length}`;
   const { results } = await env.CATALOG_DB.prepare(sql).bind(...params).all<GameRow>();
 
   const games = results.map((row) => {
