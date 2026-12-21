@@ -264,8 +264,13 @@ async function handleGameGateway(request: Request, url: URL, env: Env): Promise<
   }
   const subPath = rest.slice(slashIdx + 1) || 'index.html';
 
-  // 3. 门户缩略图直出 (/g/:slug/promo-512x384.webp | promo-512x512.webp)
-  if (subPath === 'promo-512x384.webp' || subPath === 'promo-512x512.webp') {
+  // 3. 门户缩略图与详情页实机宣传图直出 (/g/:slug/promo-512x384.webp | promo-512x512.webp | screen-1.jpg | screen-2.jpg)
+  if (
+    subPath === 'promo-512x384.webp' ||
+    subPath === 'promo-512x512.webp' ||
+    subPath === 'screen-1.jpg' ||
+    subPath === 'screen-2.jpg'
+  ) {
     const row = await env.CATALOG_DB
       .prepare('SELECT active_version FROM games WHERE slug = ?1 AND status = ?2')
       .bind(slug, 'published')
@@ -402,6 +407,8 @@ async function handleFeedApi(request: Request, url: URL, env: Env): Promise<Resp
       versioned_url: `${origin}/g/${row.slug}/v${row.active_version}/index.html`,
       thumb_1: `${origin}/g/${row.slug}/promo-512x384.webp`,
       thumb_2: `${origin}/g/${row.slug}/promo-512x512.webp`,
+      screen_1: `${origin}/g/${row.slug}/screen-1.jpg`,
+      screen_2: `${origin}/g/${row.slug}/screen-2.jpg`,
       locales,
       updated_at: row.updated_at,
     };

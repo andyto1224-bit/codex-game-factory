@@ -246,6 +246,12 @@ export async function publishSingleGame({ app, account = 'rosgames', bucket = DE
   const thumb11 = await safePath(project, meta.thumbnails.square_1x1);
   uploadTasks.push({ r2Key: `games/${app}/v${version}/promo/promo-512x384.webp`, localFile: thumb43 });
   uploadTasks.push({ r2Key: `games/${app}/v${version}/promo/promo-512x512.webp`, localFile: thumb11 });
+  for (const screenName of ['screen-1.jpg', 'screen-2.jpg']) {
+    const screenFile = path.join(project, 'promo', screenName);
+    if (await exists(screenFile)) {
+      uploadTasks.push({ r2Key: `games/${app}/v${version}/promo/${screenName}`, localFile: screenFile });
+    }
+  }
 
   const concurrency = directAuth ? R2_UPLOAD_CONCURRENCY : 4;
   await runPool(uploadTasks, concurrency, async (item) => {
