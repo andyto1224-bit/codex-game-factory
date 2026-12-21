@@ -134,3 +134,15 @@ node scripts/audit-release.mjs --app <slug>
 | 构建注入 | `deploy-static.mjs` / `publish-hub.mjs` 自动读取 `game.meta.json` 的 `adsEnabled`，打包时注入 `VITE_ADS_ENABLED` | ✅ 已落地 |
 | 审计门禁 | `audit-release.mjs` 支持 AST 级识别 `ADS_ENABLED` 守卫（含 `src/config/ads.ts` 的新项目强制要求全部广告按钮与调用受开关保护），并在 `adsEnabled: false` 时对 `dist/` 构建产物校验广告代码与按钮已 100% 剔除 | ✅ 已落地 |
 | 脚手架模板 | `templates/pixi-ts` 已内置 `src/config/ads.ts` 与 `ADS_ENABLED` 复活界面双模式示例；`init-project.mjs` 自动将本规范写入新项目 `AGENTS.md` 必读列表 | ✅ 已落地 |
+
+
+---
+
+## 5. 门户上架分类白名单与详情页八大模块完备规范（Stage 4 封版必检）
+
+1. **严格锁定 26 个官方分类（严禁新增任何新分类）**：
+   - `game.meta.json` 的 `category` 字段必须严格取自 `rosgames.com` 现有 26 个分类白名单（`.IO`、`Adventure`、`Agility`、`Art`、`Basketball`、`Battle`、`Boardgames`、`Bubble Shooter`、`Cards`、`Care`、`Casual`、`Cooking`、`Dress-up`、`Educational`、`Football`、`Jigsaw`、`Mahjong & Connect`、`Match-3`、`Merge`、`Puzzle`、`Quiz`、`Racing & Driving`、`Shooter`、`Simulation`、`Sports`、`Strategy`），由 `scripts/audit-release.mjs` 硬门禁强检；
+   - 所有自研游戏同步至门户时统一标记 `source = 'self'` 与同源路径 `/g/<slug>/index.html`，自动归入 `our-games` 频道与首页原创精选区。
+2. **详情页八大模块与 6 语种结构化档案（`en` / `zh` / `tw` / `ja` / `es` / `ru`）**：
+   - `game.meta.json` 的 `portalArticle` 与 `locales.{zh,tw,ja,es,ru}` 须完整提供：**简短摘要 (`summary`/`shortDescription`)、双段式游戏简介 (`description`)、键鼠+触屏操作说明 (`instructions`)、3 条机制型玩法技巧 (`tips`)、游戏帮助 (`help` ≥ 50 字)、支持的设备兼容性说明 (`compatibility`)** 及技术信息（`developer`、`subType`、`supportedLanguages`）；
+   - `promo/` 目录除 `promo-512x384.webp` 与 `promo-512x512.webp` 外，须附带 2 张 `1280×720` 实机宣传图 `promo/screen-1.jpg`（首页主视觉）与 `promo/screen-2.jpg`（局内实机画面），供门户详情页「游戏图片」模块自动拉取展示。
