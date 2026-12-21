@@ -81,7 +81,7 @@
 | monster-wants-candy | 无 | 1（已包 `ADS_ENABLED`） | 1（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
 | neko-cafe-2048 | 无 | 2（已包 `ADS_ENABLED`） | 2（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
 | pop-pop-win | 无 | 4（已包 `ADS_ENABLED`） | 3（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
-| sudoku-atelier | 无 | 5（已包 `ADS_ENABLED`） | 3（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [ ] 合规/E2E/双模式构建全绿，待 `[HUMAN GATE 2]` 确认后封版入分仓 |
+| sudoku-atelier | 无 | 5（已包 `ADS_ENABLED`） | 3（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
 | tower-of-time | 无 | 4（已包 `ADS_ENABLED`） | 1（已包 `ADS_ENABLED`） | 已齐 | 齐全 | [x] 已正式封版 · 双模式构建验收 & 已同步分仓 |
 
 ## 逐款明细
