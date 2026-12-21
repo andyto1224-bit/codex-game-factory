@@ -18,6 +18,8 @@
     "Play Starlight Stage online for free with zero downloads. Responsive keyboard and touch controls meet smooth visual effects in a bright casual session."
   ],
   "portalArticle": {
+    "summary": "Starlight Stage is a crisp 60fps HTML5 casual reflex game where players collect pulsing starlight orbs across responsive desktop and mobile browser stages.",
+    "description": "Starlight Stage is a lightweight, fast-booting HTML5 casual collection game designed for quick browser breaks on both desktop monitors and mobile touchscreens. Every tap or keystroke pulses the central starlight core, rewarding steady rhythm and clean focus as you chase a new personal record.\n\nWith instant WebGL rendering, independent BGM and SFX toggles, and seamless fullscreen support, sessions start in seconds without downloads while saving your best runs automatically.",
     "overview": "Starlight Stage is a lightweight, fast-booting HTML5 arcade collection game designed for quick browser breaks on both desktop monitors and mobile touchscreens. Every tap or keystroke pulses the central starlight core, rewarding crisp rhythm and steady focus as you chase a new personal record.",
     "controls": "On PC desktop browsers, click anywhere on the stage with the left mouse button or press Space / Enter to collect starlight. Press Esc or P to open the pause menu, M to toggle mute, R for an instant restart on the results screen, and F to switch fullscreen mode. On phones and tablets, tap directly on the glowing orb.",
     "tips": [
@@ -25,6 +27,11 @@
       "Use keyboard Spacebar input on desktop browsers for the lowest latency and cleanest combo pacing.",
       "Save your optional revive opportunity for runs where you are already close to beating your personal best score."
     ],
+    "help": "Click, tap, or press Spacebar in rhythm to collect glowing starlight orbs and build combo score multipliers before the round timer expires.",
+    "compatibility": "Built with HTML5 and WebGL (1280×720 responsive landscape), supporting modern desktop browsers and iOS / Android mobile web over HTTPS with zero downloads.",
+    "developer": "RosGames",
+    "subType": "WebGL / Casual Reflex",
+    "supportedLanguages": ["English", "简体中文", "繁體中文", "日本語", "Español", "Русский"],
     "faq": [
       {
         "question": "Can I play Starlight Stage without downloading an app?",
@@ -43,7 +50,68 @@
   "locales": {
     "zh": {
       "title": "星光练习场",
-      "shortDescription": "轻快流畅的 16:9 网页休闲收集小游戏，支持完整键鼠快捷键与移动端触控即点即玩。"
+      "shortDescription": "轻快流畅的 16:9 网页休闲收集小游戏，支持完整键鼠快捷键与移动端触控即点即玩。",
+      "description": "《星光练习场》是一款轻快流畅的 16:9 网页休闲敏捷收集小游戏，专为电脑浏览器与手机触屏打造。每一次点击或按键都会点亮中央星核并累积高分连击。\n\n游戏内置独立背景音乐与音效开关、失焦自动暂停以及一键全屏模式，无需下载安装即可随时开启轻松对局并自动保存个人最高纪录。",
+      "instructions": "- 电脑端：鼠标左键点击舞台或按空格键 / 回车键收集星光，Esc 或 P 暂停，M 静音，F 全屏。\n- 手机 / 平板触屏：直接轻触画面中央发光星核即可游玩。",
+      "tips": [
+        "保持稳定节奏点击而非盲目乱按，更容易看清阶段切换前的视觉提示。",
+        "在电脑浏览器上使用空格键触发拥有最低延迟与最稳连击手感。",
+        "在接近刷新个人历史最高分时再把握续关机会冲击新纪录。"
+      ],
+      "help": "在回合限时内按照节奏点击或按下空格键收集闪烁星光，不断累积连击倍率刷新个人最高分纪录，随时可通过暂停菜单重开或调整音效。",
+      "compatibility": "本作基于 HTML5 与 WebGL 标准构建（1280×720 横屏自适应），完整支持电脑主流浏览器及 iOS、Android 移动网页 HTTPS 即点即玩。"
+    },
+    "tw": {
+      "title": "星光練習場",
+      "shortDescription": "輕快流暢的 16:9 網頁休閒收集小遊戲，支援完整鍵鼠快捷鍵與行動端觸控即點即玩。",
+      "description": "《星光練習場》是一款輕快流暢的 16:9 網頁休閒敏捷收集小遊戲，兼顧電腦瀏覽器與手機觸控體驗。每次點擊或按鍵皆能點亮中央星核並累積連擊分數。\n\n內建獨立音樂與音效開關、失焦自動暫停與全螢幕切換功能，免下載即可秒開暢玩並自動記錄個人最佳成績。",
+      "instructions": "- 電腦端：滑鼠左鍵點擊舞台或按空白鍵收集星光，Esc 或 P 暫停，M 靜音，F 全螢幕。\n- 手機 / 平板觸控：直接點擊畫面中央發光星核即可操作。",
+      "tips": [
+        "維持穩定點擊節奏，留意階段轉換前的視覺光效變化。",
+        "電腦端使用空白鍵操作可獲得最俐落的低延遲連擊回饋。",
+        "在逼近個人最高分紀錄時集中專注力衝刺高倍率加分。"
+      ],
+      "help": "於回合時間內跟隨節奏點擊或按下空白鍵收集星光球以推高連擊倍率與總分，無須下載即可隨時挑戰更高個人紀錄。",
+      "compatibility": "本作基於 HTML5 與 WebGL 標準構建（1280×720 橫向自適應），支援電腦主流瀏覽器及 iOS、Android 行動網頁 HTTPS 即點即玩。"
+    },
+    "ja": {
+      "title": "スターライト・ステージ",
+      "shortDescription": "PCキーボードとスマホタッチの両方に最適化された、60fpsで軽快に遊べる16:9ブラウザ星光収集カジュアルゲーム。",
+      "description": "『スターライト・ステージ』は、PCブラウザとスマートフォン・タブレットの双方で軽快に動作するHTML5カジュアル収集ゲームです。タップやキー入力のたびに中央のスターコアが輝き、心地よいリズムでハイスコア更新を目指せます。\n\nBGM・効果音の個別切替やフルスクリーン表示に対応し、ダウンロード不要ですぐに遊べます。",
+      "instructions": "- PC：左クリックまたはスペース / Enter キーで星光収集、Esc / P で一時停止、M でミュート、F でフルスクリーン。\n- スマホ / タブレット：画面中央の光るオーブを直接タップします。",
+      "tips": [
+        "むやみに連打せず一定のリズムを保つとステージ変化の合図を見逃しません。",
+        "PCではスペースキーを使うと最小限の遅延で正確にコンボを刻めます。",
+        "自己ベスト更新が近いラウンドでは集中してコンボ倍率を維持しましょう。"
+      ],
+      "help": "リズムよくタップまたはスペースキーを押して輝くスターライトオーブを集め、制限時間内にコンボ倍率を伸ばしてハイスコア記録を更新しましょう。",
+      "compatibility": "HTML5 および WebGL 標準（1280×720 横画面レスポンシブ）で構築され、PC ブラウザと iOS / Android モバイル Web で HTTPS 配信に対応しています。"
+    },
+    "es": {
+      "title": "Starlight Stage: Escenario Estelar",
+      "shortDescription": "Juego casual HTML5 a 60 fps donde recolectas orbes de luz estelar al instante desde ordenador o móvil sin descargas.",
+      "description": "Starlight Stage es un juego casual HTML5 ligero diseñado para partidas rápidas tanto en monitores de escritorio como en pantallas táctiles móviles. Cada clic o pulsación ilumina el núcleo central mientras encadenas rachas de puntuación.\n\nIncluye controles independientes de música y efectos, pausa automática y modo de pantalla completa con guardado automático de récords.",
+      "instructions": "- PC: Haz clic izquierdo o pulsa Espacio / Intro para recoger luz estelar; Esc o P pausa, M silencio y F pantalla completa.\n- Móvil / Táctil: Toca directamente el orbe brillante en pantalla.",
+      "tips": [
+        "Mantén un ritmo constante en lugar de pulsar al azar para anticipar cada cambio de fase.",
+        "Usa la barra espaciadora en escritorio para lograr la respuesta más rápida.",
+        "Concentra tu racha cuando estés cerca de superar tu récord personal."
+      ],
+      "help": "Haz clic, toca o pulsa la barra espaciadora con buen ritmo para recolectar orbes luminosos y aumentar tu multiplicador de puntos antes de que termine la ronda.",
+      "compatibility": "Desarrollado en HTML5 y WebGL (1280×720 adaptable), compatible con navegadores de escritorio y web móvil iOS y Android mediante HTTPS seguro."
+    },
+    "ru": {
+      "title": "Звездная Сцена: Starlight Stage",
+      "shortDescription": "Легкая казуальная HTML5-игра в формате 16:9 со сбором звездных сфер при 60 кадрах в секунду на ПК и смартфонах.",
+      "description": "Starlight Stage — быстрая браузерная казуальная игра на реакцию и чувство ритма, одинаково удобная на мониторах ПК и сенсорных экранах телефонов. Каждое нажатие заряжает центральное звездное ядро и растит серию очков.\n\nПоддерживаются раздельная настройка музыки и звуков, полноэкранный режим и автоматическое сохранение личного рекорда без установки.",
+      "instructions": "- ПК: Левый клик мышью или клавиши Пробел / Enter — сбор света, Esc или P — пауза, M — звук, F — полный экран.\n- Мобильные устройства: касайтесь светящейся сферы прямо на экране.",
+      "tips": [
+        "Держите ровный ритм нажатий, чтобы вовремя замечать визуальные сигналы смены этапа.",
+        "На компьютере удобнее всего использовать клавишу Пробел для минимальной задержки.",
+        "Берегите концентрацию серии, когда счет приближается к вашему личному рекорду."
+      ],
+      "help": "Нажимайте кнопку мыши, клавишу Пробел или касайтесь экрана в ритме, чтобы собирать звездные сферы и наращивать множитель очков до окончания раунда.",
+      "compatibility": "Игра создана на базе HTML5 и WebGL (1280×720), поддерживает современные браузеры ПК и мобильные устройства iOS и Android по протоколу HTTPS."
     }
   }
 }

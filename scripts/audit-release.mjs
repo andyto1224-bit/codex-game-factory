@@ -228,6 +228,62 @@ async function verifyWebpThumbnail(project, relThumbPath, expectedW, expectedH, 
   }
 }
 
+function parseJpegDimensions(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 24 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  let offset = 2;
+  while (offset + 8 < buf.length) {
+    if (buf[offset] !== 0xff) {
+      offset += 1;
+      continue;
+    }
+    while (offset < buf.length && buf[offset] === 0xff) offset += 1;
+    if (offset >= buf.length) break;
+    const marker = buf[offset++];
+    if (marker === 0xd9 || marker === 0xda) break;
+    if (offset + 1 >= buf.length) break;
+    const segLen = buf.readUInt16BE(offset);
+    if (segLen < 2 || offset + segLen > buf.length) break;
+    // SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15
+    if (
+      (marker >= 0xc0 && marker <= 0xc3) ||
+      (marker >= 0xc5 && marker <= 0xc7) ||
+      (marker >= 0xc9 && marker <= 0xcb) ||
+      (marker >= 0xcd && marker <= 0xcf)
+    ) {
+      if (offset + 7 <= buf.length) {
+        const height = buf.readUInt16BE(offset + 3);
+        const width = buf.readUInt16BE(offset + 5);
+        return { width, height };
+      }
+      break;
+    }
+    offset += segLen;
+  }
+  return null;
+}
+
+async function verifyJpegScreen(project, relJpgPath, expectedW, expectedH, violations) {
+  let fullPath;
+  try {
+    fullPath = await safePath(project, relJpgPath);
+  } catch {
+    violations.push(`实机宣传图路径非法: ${relJpgPath}`);
+    return;
+  }
+  if (!await exists(fullPath)) {
+    violations.push(`缺少门户详情页实机宣传图: ${relJpgPath} (期望 ${expectedW}×${expectedH} JPEG)`);
+    return;
+  }
+  const dims = parseJpegDimensions(await readFile(fullPath));
+  if (!dims) {
+    violations.push(`${relJpgPath} 不是合法的 JPEG 图像文件`);
+    return;
+  }
+  if (dims.width !== expectedW || dims.height !== expectedH) {
+    violations.push(`${relJpgPath} 实机宣传图像素尺寸不符: 实际 ${dims.width}×${dims.height}, 期望 ${expectedW}×${expectedH}`);
+  }
+}
+
 /**
  * 对单个游戏项目执行上线前商业合规、商标防雷、零内置广告、缩略图尺寸与多站 SEO 文案完备度强检。
  */
@@ -275,6 +331,8 @@ export async function auditSingleRelease(project, options = {}) {
       if (requireThumbnails) {
         await verifyWebpThumbnail(project, meta.thumbnails?.landscape_4x3, 512, 384, 'landscape_4x3', violations);
         await verifyWebpThumbnail(project, meta.thumbnails?.square_1x1, 512, 512, 'square_1x1', violations);
+        await verifyJpegScreen(project, 'promo/screen-1.jpg', 1280, 720, violations);
+        await verifyJpegScreen(project, 'promo/screen-2.jpg', 1280, 720, violations);
       }
 
       // 校验 3 套差异化 SEO 简介
@@ -321,6 +379,18 @@ export async function auditSingleRelease(project, options = {}) {
         ) {
           violations.push('game.meta.json portalArticle.faq 须至少包含 3 组完整问答 (answer >= 45 字符)');
         }
+        if (typeof article.summary !== 'string' || article.summary.trim().length < 35) {
+          violations.push('game.meta.json portalArticle.summary (英文顶部导读摘要) 长度不足 35 字符');
+        }
+        if (typeof article.description !== 'string' || article.description.trim().length < 160) {
+          violations.push('game.meta.json portalArticle.description (英文双段式游戏简介) 长度不足 160 字符');
+        }
+        if (typeof article.help !== 'string' || article.help.trim().length < 50) {
+          violations.push('game.meta.json portalArticle.help (英文游戏帮助) 长度不足 50 字符');
+        }
+        if (typeof article.compatibility !== 'string' || article.compatibility.trim().length < 25) {
+          violations.push('game.meta.json portalArticle.compatibility (英文支持设备说明) 长度不足 25 字符');
+        }
         const combinedText = [
           article.overview ?? '',
           article.controls ?? '',
@@ -333,9 +403,45 @@ export async function auditSingleRelease(project, options = {}) {
         }
       }
 
-      // 校验多语言扩展预留
-      if (!meta.locales || typeof meta.locales !== 'object' || Object.keys(meta.locales).length < 1) {
-        violations.push('game.meta.json locales 须至少预留 1 种多语言本地化标题与简介');
+      // 校验 5 大非英语语种 (zh / tw / ja / es / ru) 的八大详情页模块完备度（与 PHP game_content_indexability_report 阈值 1:1 对齐）
+      const REQUIRED_LOCALES = [
+        { code: 'zh', minSummary: 24 },
+        { code: 'tw', minSummary: 24 },
+        { code: 'ja', minSummary: 24 },
+        { code: 'es', minSummary: 35 },
+        { code: 'ru', minSummary: 35 },
+      ];
+      if (!meta.locales || typeof meta.locales !== 'object') {
+        violations.push('game.meta.json 缺少 locales 六语种本地化详情结构');
+      } else {
+        for (const { code, minSummary } of REQUIRED_LOCALES) {
+          const loc = meta.locales[code];
+          if (!loc || typeof loc !== 'object') {
+            violations.push(`game.meta.json locales.${code} 缺失（须完整覆盖 zh/tw/ja/es/ru）`);
+            continue;
+          }
+          if (typeof loc.title !== 'string' || loc.title.trim().length < 2) {
+            violations.push(`game.meta.json locales.${code}.title 缺失或过短`);
+          }
+          if (typeof loc.shortDescription !== 'string' || loc.shortDescription.trim().length < minSummary) {
+            violations.push(`game.meta.json locales.${code}.shortDescription 长度不足 ${minSummary} 字符`);
+          }
+          if (typeof loc.description !== 'string' || loc.description.trim().length < 60) {
+            violations.push(`game.meta.json locales.${code}.description (游戏简介) 长度不足 60 字符`);
+          }
+          if (typeof loc.instructions !== 'string' || loc.instructions.trim().length < 25) {
+            violations.push(`game.meta.json locales.${code}.instructions (操作说明) 长度不足 25 字符`);
+          }
+          if (!Array.isArray(loc.tips) || loc.tips.length < 2 || loc.tips.length > 4 || loc.tips.some((t) => typeof t !== 'string' || t.trim().length < 12)) {
+            violations.push(`game.meta.json locales.${code}.tips (玩法技巧) 须包含 2~4 条有效技巧`);
+          }
+          if (typeof loc.help !== 'string' || loc.help.trim().length < 50) {
+            violations.push(`game.meta.json locales.${code}.help (游戏帮助) 长度不足 50 字符（门户 SEO 收录硬门槛）`);
+          }
+          if (typeof loc.compatibility !== 'string' || loc.compatibility.trim().length < 20) {
+            violations.push(`game.meta.json locales.${code}.compatibility (支持的设备) 长度不足 20 字符`);
+          }
+        }
       }
 
       // 对整个 game.meta.json 文本扫商标与 COPPA
@@ -438,12 +544,17 @@ export async function auditSingleRelease(project, options = {}) {
 }
 
 export async function auditRelease(args) {
-  if (args.all === 'true') {
+  if (args.all === 'true' || typeof args.apps === 'string') {
     const appsRoot = path.join(ROOT, 'apps');
-    const entries = (await readdir(appsRoot, { withFileTypes: true }))
-      .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
-      .map((e) => e.name)
-      .sort();
+    let entries;
+    if (typeof args.apps === 'string' && args.apps.trim()) {
+      entries = args.apps.split(',').map((s) => s.trim()).filter(Boolean);
+    } else {
+      entries = (await readdir(appsRoot, { withFileTypes: true }))
+        .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+        .map((e) => e.name)
+        .sort();
+    }
     const results = [];
     for (const slug of entries) {
       assertSlug(slug);
@@ -468,6 +579,18 @@ export async function auditRelease(args) {
   return result;
 }
 
+function normalizeAuditArgv(rawArgv) {
+  const out = [];
+  for (let i = 0; i < rawArgv.length; i += 1) {
+    const cur = rawArgv[i];
+    out.push(cur);
+    if (cur === '--all' && (!rawArgv[i + 1] || rawArgv[i + 1].startsWith('--'))) {
+      out.push('true');
+    }
+  }
+  return out;
+}
+
 if (isMain(import.meta.url)) {
-  await cli(() => auditRelease(parseArgs(process.argv.slice(2), ['app', 'project', 'all'])));
+  await cli(() => auditRelease(parseArgs(normalizeAuditArgv(process.argv.slice(2)), ['app', 'project', 'all', 'apps'])));
 }
