@@ -395,7 +395,7 @@ async function handleFeedApi(request: Request, url: URL, env: Env): Promise<Resp
       height: row.height,
       orientation: row.orientation,
       is_mobile: '1',
-      source: 'rosgames-hub',
+      source: 'self',
       version: row.active_version,
       // 返回门户站自身的同源 /g/<slug>/ 入口（支持 1 秒无损版本切换与第一方存档）
       url: `${origin}/g/${row.slug}/index.html`,
@@ -451,7 +451,7 @@ async function handleAdminUpsert(request: Request, url: URL, env: Env): Promise<
   const body = (await request.json()) as UpsertGamePayload;
   const slug = typeof body.slug === 'string' ? body.slug.trim() : '';
   const title = typeof body.title === 'string' ? body.title.trim() : '';
-  const category = typeof body.category === 'string' ? body.category.trim() : 'Arcade';
+  const category = typeof body.category === 'string' ? body.category.trim() : 'Casual';
   const version = typeof body.version === 'string' ? body.version.trim() : '';
   if (!/^[a-z_][a-z0-9_-]{0,63}$/.test(slug) || !title || !version) {
     return jsonResponse({ error: 'Invalid slug, title or version' }, 400);

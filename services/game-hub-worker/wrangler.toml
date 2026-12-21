@@ -12,7 +12,7 @@ routes = [
 
 [vars]
 DEFAULT_PORTAL_ORIGIN = "https://www.rosgames.com"
-ALLOWED_FRAME_ANCESTORS = "'self' https://rosgames.com https://*.rosgames.com"
+ALLOWED_FRAME_ANCESTORS = "'self' https://rosgames.com https://*.rosgames.com https://rosgames.net https://*.rosgames.net"
 ENABLE_HOTFIX_INJECT = "false"
 
 [[r2_buckets]]

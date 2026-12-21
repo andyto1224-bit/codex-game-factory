@@ -4,8 +4,13 @@ import ts from 'typescript';
 import { ROOT, assertSlug, cli, exists, isMain, parseArgs, projectPath, readJson, safePath, walk } from './lib/common.mjs';
 import { parseWebpHeader } from './verify-assets.mjs';
 
+/** rosgames.com 官方严格锁定的 26 个分类白名单（严禁创造任何新分类）。 */
 const ALLOWED_CATEGORIES = new Set([
-  'Puzzle', 'Arcade', 'Action', 'Strategy', 'Board', 'Match-3', 'Casual', 'Shooting', 'Sports', 'Adventure',
+  '.IO', 'Adventure', 'Agility', 'Art', 'Basketball', 'Battle',
+  'Boardgames', 'Bubble Shooter', 'Cards', 'Care', 'Casual', 'Cooking',
+  'Dress-up', 'Educational', 'Football', 'Jigsaw', 'Mahjong & Connect', 'Match-3',
+  'Merge', 'Puzzle', 'Quiz', 'Racing & Driving', 'Shooter', 'Simulation',
+  'Sports', 'Strategy',
 ]);
 
 const MAX_SINGLE_AUDIO_BYTES = 2.5 * 1024 * 1024;
