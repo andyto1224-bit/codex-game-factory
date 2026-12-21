@@ -1,12 +1,14 @@
-import { readdir, stat } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { ROOT, appPath, assertSlug, cli, exists, isMain, parseArgs, readJson, run, safePath, walk } from './lib/common.mjs';
 import { deployStatic } from './deploy-static.mjs';
 import { auditSingleRelease } from './audit-release.mjs';
 
-const CF_ACCOUNT_CLI = path.join(os.homedir(), '.gemini', 'cloudflare-accounts', 'cf-account.mjs');
+const CF_ACCOUNT_DIR = path.join(os.homedir(), '.gemini', 'cloudflare-accounts');
+const CF_ACCOUNT_CLI = path.join(CF_ACCOUNT_DIR, 'cf-account.mjs');
 const DEFAULT_BUCKET = 'rosgames-hub-assets';
+const R2_UPLOAD_CONCURRENCY = 16;
 
 const MIME_MAP = {
   '.html': 'text/html; charset=utf-8',
@@ -31,8 +33,67 @@ function contentTypeFor(filePath) {
   return MIME_MAP[path.extname(filePath).toLowerCase()] ?? 'application/octet-stream';
 }
 
-async function runWranglerR2Put({ account, bucket, r2Key, localFile }) {
+async function resolveR2DirectAuth(account) {
+  if (process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID) {
+    return {
+      apiToken: process.env.CLOUDFLARE_API_TOKEN.trim(),
+      accountId: process.env.CLOUDFLARE_ACCOUNT_ID.trim(),
+    };
+  }
+  const regPath = path.join(CF_ACCOUNT_DIR, 'registry.json');
+  const tokenPath = path.join(CF_ACCOUNT_DIR, 'profiles', account, 'api-token.json');
+  if ((await exists(regPath)) && (await exists(tokenPath))) {
+    const reg = await readJson(regPath);
+    const tokenObj = await readJson(tokenPath);
+    const acctId = process.env.CLOUDFLARE_ACCOUNT_ID || reg?.profiles?.[account]?.default_account_id;
+    if (tokenObj?.api_token && acctId) {
+      return { apiToken: String(tokenObj.api_token).trim(), accountId: String(acctId).trim() };
+    }
+  }
+  return null;
+}
+
+async function putR2DirectWithRetry({ accountId, apiToken, bucket, r2Key, localFile, contentType }) {
+  const encodedKey = r2Key.split('/').map(encodeURIComponent).join('/');
+  const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/r2/buckets/${encodeURIComponent(bucket)}/objects/${encodedKey}`;
+  const body = await readFile(localFile);
+  let lastErr;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(url, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+          'Content-Type': contentType,
+        },
+        body,
+      });
+      if (res.ok) return;
+      const errTxt = await res.text();
+      lastErr = new Error(`R2 REST PUT ${r2Key} HTTP ${res.status}: ${errTxt.slice(0, 200)}`);
+    } catch (err) {
+      lastErr = err;
+    }
+    if (attempt < 3) await new Promise((r) => setTimeout(r, 300 * attempt));
+  }
+  throw lastErr;
+}
+
+async function runWranglerR2Put({ account, bucket, r2Key, localFile, directAuth }) {
   const ct = contentTypeFor(localFile);
+  const auth = directAuth ?? (await resolveR2DirectAuth(account));
+  if (auth) {
+    await putR2DirectWithRetry({
+      accountId: auth.accountId,
+      apiToken: auth.apiToken,
+      bucket,
+      r2Key,
+      localFile,
+      contentType: ct,
+    });
+    return;
+  }
+
   const r2Args = [
     'r2',
     'object',
@@ -45,18 +106,27 @@ async function runWranglerR2Put({ account, bucket, r2Key, localFile }) {
     '--remote',
   ];
 
-  // GitHub Actions / 云端 CI 模式：检测到 CLOUDFLARE_API_TOKEN 环境变量时直接调用 wrangler，不依赖任何本机路径
   if (process.env.CLOUDFLARE_API_TOKEN) {
     const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
     await run(npxCmd, ['--yes', 'wrangler@4', ...r2Args]);
     return;
   }
 
-  // 本地开发多账号模式：通过全局 cf-account 隔离凭证调用
   if (!await exists(CF_ACCOUNT_CLI)) {
     throw new Error('Missing CLOUDFLARE_API_TOKEN env var (for CI) and local cf-account CLI');
   }
   await run(process.execPath, [CF_ACCOUNT_CLI, 'exec', account, '--', ...r2Args]);
+}
+
+async function runPool(items, concurrency, worker) {
+  let cursor = 0;
+  const runners = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      await worker(items[idx], idx);
+    }
+  });
+  await Promise.all(runners);
 }
 
 export async function rollbackRemoteGame({ slug, targetVersion, hubUrl, adminToken }) {
@@ -159,26 +229,34 @@ export async function publishSingleGame({ app, account = 'rosgames', bucket = DE
 
   const meta = await readJson(path.join(project, 'game.meta.json'));
 
-  // 2. 按不可变版本目录上传 dist/* 与 promo/*.webp 至 R2
+  // 2. 按不可变版本目录高并发上传 dist/* 与 promo/*.webp 至 R2
+  const directAuth = await resolveR2DirectAuth(account);
   const distDir = await safePath(project, 'dist');
   const distFiles = await walk(distDir, []);
   let totalBytes = 0;
+  const uploadTasks = [];
   for (const file of distFiles) {
     const { size } = await stat(file);
     totalBytes += size;
     const rel = path.relative(distDir, file).split(path.sep).join('/');
-    await runWranglerR2Put({
-      account,
-      bucket,
-      r2Key: `games/${app}/v${version}/${rel}`,
-      localFile: file,
-    });
+    uploadTasks.push({ r2Key: `games/${app}/v${version}/${rel}`, localFile: file });
   }
 
   const thumb43 = await safePath(project, meta.thumbnails.landscape_4x3);
   const thumb11 = await safePath(project, meta.thumbnails.square_1x1);
-  await runWranglerR2Put({ account, bucket, r2Key: `games/${app}/v${version}/promo/promo-512x384.webp`, localFile: thumb43 });
-  await runWranglerR2Put({ account, bucket, r2Key: `games/${app}/v${version}/promo/promo-512x512.webp`, localFile: thumb11 });
+  uploadTasks.push({ r2Key: `games/${app}/v${version}/promo/promo-512x384.webp`, localFile: thumb43 });
+  uploadTasks.push({ r2Key: `games/${app}/v${version}/promo/promo-512x512.webp`, localFile: thumb11 });
+
+  const concurrency = directAuth ? R2_UPLOAD_CONCURRENCY : 4;
+  await runPool(uploadTasks, concurrency, async (item) => {
+    await runWranglerR2Put({
+      account,
+      bucket,
+      r2Key: item.r2Key,
+      localFile: item.localFile,
+      directAuth,
+    });
+  });
 
   // 3. 原子注册/更新 D1 目录版本指针并自动预热首屏缓存
   if (resolvedHubUrl && token) {

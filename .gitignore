@@ -6,6 +6,7 @@ playwright-report/
 test-results/
 .env
 .env.*.local
+_local_secrets_*.md
 *.log
 .DS_Store
 /review.txt

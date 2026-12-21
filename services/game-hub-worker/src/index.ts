@@ -197,6 +197,9 @@ async function serveR2Object(
   headers.set('etag', object.httpEtag);
   headers.set('cache-control', cacheControl);
   headers.set('x-content-type-options', 'nosniff');
+  if (r2Key.endsWith('.html')) {
+    headers.set('x-robots-tag', 'noindex, nofollow');
+  }
 
   const ancestors = env.ALLOWED_FRAME_ANCESTORS?.trim() || "'self' https://rosgames.com https://*.rosgames.com";
   headers.set('content-security-policy', `frame-ancestors ${ancestors};`);

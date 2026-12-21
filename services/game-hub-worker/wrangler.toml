@@ -2,13 +2,19 @@ name = "rosgames-game-hub"
 main = "src/index.ts"
 compatibility_date = "2026-01-01"
 
+# 同源挂载路由：必须位于顶层（[vars] 之前），直接绑定到 rosgames.com 第一方主域下
+routes = [
+  { pattern = "rosgames.com/g/*", zone_name = "rosgames.com" },
+  { pattern = "www.rosgames.com/g/*", zone_name = "rosgames.com" },
+  { pattern = "rosgames.com/api/v1/*", zone_name = "rosgames.com" },
+  { pattern = "www.rosgames.com/api/v1/*", zone_name = "rosgames.com" }
+]
+
 [vars]
 DEFAULT_PORTAL_ORIGIN = "https://www.rosgames.com"
 ALLOWED_FRAME_ANCESTORS = "'self' https://rosgames.com https://*.rosgames.com"
 ENABLE_HOTFIX_INJECT = "false"
 
-# 部署初始化时由专属 Cloudflare 账号（cf-account exec rosgames -- wrangler d1 create rosgames-hub-catalog）回填真实 database_id；
-# 同源挂载路由示例：在 Cloudflare Dashboard / wrangler routes 为 rosgames.com 添加 `rosgames.com/g/*`、`www.rosgames.com/g/*` 与 `www.rosgames.com/api/v1/*`
 [[r2_buckets]]
 binding = "GAMES_BUCKET"
 bucket_name = "rosgames-hub-assets"
@@ -16,4 +22,4 @@ bucket_name = "rosgames-hub-assets"
 [[d1_databases]]
 binding = "CATALOG_DB"
 database_name = "rosgames-hub-catalog"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "535e1a70-57c1-4321-a42d-29255dab6150"
