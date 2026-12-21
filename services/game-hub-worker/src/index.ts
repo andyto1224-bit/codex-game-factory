@@ -379,7 +379,7 @@ async function handleFeedApi(request: Request, url: URL, env: Env): Promise<Resp
     const chosenSummary = localized?.shortDescription ?? variants[variantIndex] ?? article.overview ?? row.title;
     const chosenTitle = localized?.title ?? row.title;
 
-    // 兼容 CloudArcade Custom JSON Feed 标准字段，同时输出富文本攻略防 AdSense Low Value Content
+    // 兼容 CloudArcade Custom JSON Importer 标准字段（含 is_mobile="1" 与 source）及多站富文本攻略
     return {
       id: row.slug,
       slug: row.slug,
@@ -394,6 +394,8 @@ async function handleFeedApi(request: Request, url: URL, env: Env): Promise<Resp
       width: row.width,
       height: row.height,
       orientation: row.orientation,
+      is_mobile: '1',
+      source: 'rosgames-hub',
       version: row.active_version,
       // 返回门户站自身的同源 /g/<slug>/ 入口（支持 1 秒无损版本切换与第一方存档）
       url: `${origin}/g/${row.slug}/index.html`,
@@ -404,6 +406,16 @@ async function handleFeedApi(request: Request, url: URL, env: Env): Promise<Resp
       updated_at: row.updated_at,
     };
   });
+
+  // ?format=cloudarcade 直接返回顶层 JSON 数组 [...]，100% 零代码兼容 CloudArcade 原生 JSON Importer 插件！
+  if ((url.searchParams.get('format') ?? '').toLowerCase() === 'cloudarcade') {
+    const richDesc = url.searchParams.get('rich') !== '0';
+    const caList = games.map((g) => ({
+      ...g,
+      description: richDesc && g.article_html ? `${g.description}\n\n${g.article_html}` : g.description,
+    }));
+    return jsonResponse(caList);
+  }
 
   return jsonResponse({
     site: siteKey,
